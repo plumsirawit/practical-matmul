@@ -95,7 +95,9 @@ public:
     Runtime(const Device& device, ze_context_handle_t borrowed_context);
     Buffer allocate(size_t size, AllocationKind kind = AllocationKind::device) const;
     List list(ze_command_list_flags_t flags = 0) const;
+    List immediate_list() const;
     void submit(const List& list) const;
+    void wait_immediate(const List& list) const;
     Module module(std::string_view binary, std::string& build_log, ze_module_format_t format = ZE_MODULE_FORMAT_NATIVE) const;
     const Device& device() const { return device_; }
     ze_context_handle_t context() const { return borrowed_context_ ? borrowed_context_ : context_.get(); }
@@ -115,6 +117,11 @@ Kernel create_kernel(const Module& module, const char* name);
 template<class T>
 void argument(const Kernel& kernel, uint32_t i, T value) {
     check(zeKernelSetArgumentValue(kernel.get(), i, sizeof(T), &value), "zeKernelSetArgumentValue");
+}
+template<class... T>
+void arguments(const Kernel& kernel, T... values) {
+    uint32_t index = 0;
+    (argument(kernel, index++, values), ...);
 }
 void launch(const List& list, const Kernel& kernel, ze_group_count_t groups,
             ze_event_handle_t event = nullptr);

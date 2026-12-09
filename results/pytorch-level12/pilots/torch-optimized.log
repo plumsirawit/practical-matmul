@@ -1,0 +1,2 @@
+guard admit_mib=1500 available_mib=5259 deadline_epoch=1796849477 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+guard min_available_mib=2754 exit=0

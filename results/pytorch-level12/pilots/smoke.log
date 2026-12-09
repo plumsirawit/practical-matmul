@@ -1,0 +1,4 @@
+guard admit_mib=1200 available_mib=6047 deadline_epoch=1796848634 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+queued contract smoke passed
+immediate contract smoke passed
+guard min_available_mib=5343 exit=0

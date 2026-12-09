@@ -5,12 +5,6 @@
 
 namespace gemm {
 namespace {
-template<class... T>
-void arguments(const Kernel& kernel, T... values) {
-    uint32_t index = 0;
-    (argument(kernel, index++, values), ...);
-}
-
 void set_group(const Kernel& kernel, uint32_t x, uint32_t y) {
     check(zeKernelSetGroupSize(kernel.get(), x, y, 1), "zeKernelSetGroupSize(SGEMM)");
 }

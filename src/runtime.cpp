@@ -45,6 +45,20 @@ std::string uuid_string(std::span<const uint8_t> bytes) {
 std::string version(uint32_t value) {
     return std::to_string(ZE_MAJOR_VERSION(value)) + "." + std::to_string(ZE_MINOR_VERSION(value));
 }
+
+template<class Synchronize>
+void wait_bounded(Synchronize synchronize, std::string_view operation) {
+    const auto result = synchronize(5'000'000'000);
+    if (result == ZE_RESULT_NOT_READY) {
+        const auto drain = synchronize(1'000'000'000);
+        if (drain != ZE_RESULT_SUCCESS && drain != ZE_RESULT_ERROR_DEVICE_LOST) {
+            // An in-flight command still owns its resources.
+            queue_stuck.store(true, std::memory_order_relaxed);
+            throw ZeError(result, "Level Zero submission timed out and did not drain");
+        }
+    }
+    check(result, operation);
+}
 }
 
 ZeError::ZeError(ze_result_t result, std::string_view operation)
@@ -270,32 +284,46 @@ List Runtime::list(ze_command_list_flags_t flags) const {
     return result;
 }
 
+List Runtime::immediate_list() const {
+#ifdef GEMM_HAS_IMMEDIATE_SUBMIT
+    ze_command_queue_desc_t desc{};
+    desc.stype = ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC;
+    desc.ordinal = device_.queue_ordinal;
+    desc.mode = ZE_COMMAND_QUEUE_MODE_ASYNCHRONOUS;
+    desc.priority = ZE_COMMAND_QUEUE_PRIORITY_NORMAL;
+    List result;
+    check(zeCommandListCreateImmediate(context(), device_.handle, &desc, result.put()),
+          "zeCommandListCreateImmediate");
+    return result;
+#else
+    throw Unavailable("the installed Level Zero loader lacks the immediate-list synchronization API");
+#endif
+}
+
+void Runtime::wait_immediate(const List& list) const {
+#ifdef GEMM_HAS_IMMEDIATE_SUBMIT
+    wait_bounded([&](uint64_t timeout) { return zeCommandListHostSynchronize(list.get(), timeout); },
+                 "zeCommandListHostSynchronize");
+#else
+    (void)list;
+    throw Unavailable("the installed Level Zero loader lacks the immediate-list synchronization API");
+#endif
+}
+
 void Runtime::submit(const List& list) const {
     check_cancelled();
     auto handle = list.get();
 #ifdef GEMM_HAS_IMMEDIATE_SUBMIT
-    if (immediate_.get())
+    if (immediate_.get()) {
         check(zeCommandListImmediateAppendCommandListsWithParameters(immediate_.get(), 1, &handle, nullptr, nullptr, 0, nullptr),
               "zeCommandListImmediateAppendCommandListsWithParameters");
-    else
-#endif
-        check(zeCommandQueueExecuteCommandLists(queue_.get(), 1, &handle, nullptr), "zeCommandQueueExecuteCommandLists");
-    const auto synchronize = [this](uint64_t timeout) {
-#ifdef GEMM_HAS_IMMEDIATE_SUBMIT
-        if (immediate_.get()) return zeCommandListHostSynchronize(immediate_.get(), timeout);
-#endif
-        return zeCommandQueueSynchronize(queue_.get(), timeout);
-    };
-    const auto result = synchronize(5'000'000'000);
-    if (result == ZE_RESULT_NOT_READY) {
-        const auto drain = synchronize(1'000'000'000);
-        if (drain != ZE_RESULT_SUCCESS && drain != ZE_RESULT_ERROR_DEVICE_LOST) {
-            // In-flight commands still own these resources. Report the failure and exit the process.
-            queue_stuck.store(true, std::memory_order_relaxed);
-            throw ZeError(result, "Level Zero submission timed out and did not drain");
-        }
+        wait_immediate(immediate_);
+        return;
     }
-    check(result, immediate_.get() ? "zeCommandListHostSynchronize" : "zeCommandQueueSynchronize");
+#endif
+    check(zeCommandQueueExecuteCommandLists(queue_.get(), 1, &handle, nullptr), "zeCommandQueueExecuteCommandLists");
+    wait_bounded([this](uint64_t timeout) { return zeCommandQueueSynchronize(queue_.get(), timeout); },
+                 "zeCommandQueueSynchronize");
 }
 
 Module Runtime::module(std::string_view binary, std::string& build_log, ze_module_format_t format) const {

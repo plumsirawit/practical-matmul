@@ -1,0 +1,33 @@
+Base commit 47c1074dee7731baeac473b5a857b0038485fb3ec1f7e3a99dff1d915e054296
+Linux 7.3.7-2-cachyos
+Intel(R) oneAPI DPC++/C++ Compiler 2026.2.1 (2026.2.1.20261118)
+Target: x86_64-unknown-linux-gnu
+Thread model: posix
+InstalledDir: /opt/intel/oneapi/compiler/2026.2/bin/compiler
+Configuration file: /opt/intel/oneapi/compiler/2026.2/bin/compiler/../icpx.cfg
+intel-compute-runtime 26.40.40196.8-1.1
+intel-graphics-compiler 1:2.42.6-1.1
+level-zero-headers 1.34.0-1
+level-zero-loader 1.34.0-1
+onednn 3.11.3-1
+python-pytorch-xpu 2.15.0-2
+build-pytorch/CMakeCache.txt CMAKE_BUILD_TYPE:STRING=Release
+build-pytorch/CMakeCache.txt CMAKE_CXX_COMPILER:STRING=/opt/intel/oneapi/compiler/latest/bin/icpx
+build-pytorch/CMakeCache.txt GEMM_BUILD_BASELINES:BOOL=OFF
+build-pytorch/CMakeCache.txt GEMM_BUILD_TORCH_XPU:BOOL=ON
+build-baselines/CMakeCache.txt CMAKE_BUILD_TYPE:STRING=Release
+build-baselines/CMakeCache.txt CMAKE_CXX_COMPILER:UNINITIALIZED=/opt/intel/oneapi/compiler/latest/bin/icpx
+build-baselines/CMakeCache.txt GEMM_BUILD_BASELINES:BOOL=ON
+build-baselines/CMakeCache.txt GEMM_BUILD_TORCH_XPU:BOOL=OFF
+build-baselines/CMakeCache.txt MKL_DIR:PATH=/opt/intel/oneapi/mkl/latest/lib/cmake/mkl
+build-baselines/CMakeCache.txt dnnl_DIR:UNINITIALIZED=/home/sirawit/Documents/practical-matmul/build-onednn/install/lib/cmake/dnnl
+afaee7e7aaa1ae5cd75ec8192a234d2181ce9dc02541e1c6fc01738cc3c8bdfb  CMakeLists.txt
+93ccbf4fd3b186233ebe568f90b39c51a530e825d5b0926cf7500af743aaea4d  include/gemm/level12.hpp
+91b9ec8e09349aa718d9dbcb89840840eb9683e70223582653bff126624c3fdd  include/gemm/runtime.hpp
+92f4b9bf6e035af2944ae6ed7ebede61db0a22cf4503aeae89185cec31fadc64  src/level12.cpp
+fb02cbbe9ec5eb9e39b0893f4b8b34209a202f00d9c6b6d0dbb6e7fd18fb3fbf  src/runtime.cpp
+240d354b1e3601dd104d79d53b57ca7b180d5eb218d20d0296b6b6eca2e45e6b  kernels/blas_level12.cl
+209204eb1e8341dc9bb77f001fcb065afde26a1db29605e3c1627a29beb38de5  pytorch/xpu_operator.cpp
+f4002096afc1ee275935e8616858d142c295435c948cd94fe8f4ce1397236da4  pytorch/practical_matmul_xpu.py
+c63d1ff4018c87dd293525714105d85e3d634892c510e5be523426774f25fd04  pytorch/check_level12.py
+94b0aea7934c0ac5a1e6f76eae9caef5b8ef1458652c563400e1ed66b3e19a28  baselines/level12_compare.cpp

@@ -62,11 +62,13 @@ The MLP uses 1024→4096→1024 projections with bias and PyTorch GELU. The tile
 
 ## Coverage to build out
 
+The [Level 1 and Level 2 study](LEVEL12.md) adds native FP32 vector and matrix-vector operations and measures them against the installed libraries.
+
 | Stage | Acceptance target |
 | --- | --- |
 | GEMM and linear inference | Dense and noncontiguous SGEMM, batch and broadcast semantics, deterministic reference checks, repeated per-shape wins, and measured model blocks |
 | Low precision and stream integration | Native BF16/FP16 inputs with specified accumulation, producer/consumer dependencies through PyTorch streams, graph-safe dispatch |
-| Remaining BLAS families | Vector operations and reductions, GEMV, symmetric and triangular operations, and appropriate dtype support and reference comparisons |
+| Additional BLAS families | Rotations and index reductions, packed and banded layouts, and Level 3 symmetric and triangular operations |
 | Model backend | Backward paths, fused epilogues and a measured operator-selection pass on real inference and training workloads |
 
 The wider oneDNN replacement scope also includes operations such as convolution and normalization. Those require operator coverage and workload benchmarks beyond the BLAS layer. [PyTorch Intel XPU operator coverage](https://github.com/intel/torch-xpu-ops)

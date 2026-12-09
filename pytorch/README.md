@@ -1,6 +1,6 @@
 # Local PyTorch XPU operator
 
-For the expanded `linear`, `addmm`, and batched GEMM surface, see [PyTorch BLAS backend research](BLAS.md).
+For `linear`, `addmm`, and batched GEMM, see [PyTorch BLAS backend research](BLAS.md). The [Level 1 and Level 2 guide](LEVEL12.md) covers vector operations, matrix-vector products, rank-one updates, and triangular solves.
 
 `practical_matmul_xpu.mm(a, b)` opts into the saved guarded XMX plans for contiguous, 64-byte-aligned FP32 squares of order 1024 or 2048 on this laptop's Intel Arc. The wrapper calls `torch.mm` for other shapes, dtypes, layouts, devices, training operations, autocast, and compiled graphs. The extension registers its own operator namespace through the PyTorch dispatcher. Ordinary `torch.mm` calls continue through PyTorch. [PyTorch custom XPU operators](https://docs.pytorch.org/tutorials/advanced/cpp_custom_ops_sycl.html)
 

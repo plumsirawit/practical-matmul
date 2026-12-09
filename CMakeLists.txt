@@ -17,7 +17,7 @@ find_library(IGC_LIBRARY NAMES igc libigc.so.2)
 find_library(IGC_FRONTEND_LIBRARY NAMES igdfcl libigdfcl.so.2)
 find_library(OPENCL_CLANG_LIBRARY NAMES opencl-clang)
 file(GLOB PLATFORM_SOURCES CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
-    src/*.cpp include/gemm/*.hpp kernels/*.cl baselines/*.cpp baselines/CMakeLists.txt
+    src/*.cpp include/gemm/*.hpp kernels/*.cl baselines/*.cpp baselines/*.hpp baselines/CMakeLists.txt
     pytorch/*.cpp pytorch/CMakeLists.txt)
 list(APPEND PLATFORM_SOURCES CMakeLists.txt benchmarks/shapes.csv)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${PLATFORM_SOURCES})
@@ -43,7 +43,7 @@ if(GIT_FOUND)
 endif()
 
 add_library(gemm_core STATIC src/runtime.cpp src/compiler.cpp src/common.cpp
-    src/reference.cpp src/plan.cpp src/blas.cpp src/benchmark.cpp src/optimizer.cpp src/autoresearch.cpp)
+    src/reference.cpp src/plan.cpp src/blas.cpp src/level12.cpp src/benchmark.cpp src/optimizer.cpp src/autoresearch.cpp)
 target_compile_features(gemm_core PUBLIC cxx_std_20)
 target_include_directories(gemm_core PUBLIC include "${LEVEL_ZERO_INCLUDE_DIR}")
 target_link_libraries(gemm_core PUBLIC "${LEVEL_ZERO_LIBRARY}")

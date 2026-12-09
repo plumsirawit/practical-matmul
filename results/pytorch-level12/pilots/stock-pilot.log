@@ -1,0 +1,40 @@
+guard admit_mib=1200 available_mib=5688 deadline_epoch=1796848372 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+dot 1024 20.48
+nrm2 1024 31.43
+asum 1024 28.32
+axpy 1024 21.08
+axpby 1024 24.78
+dot 65536 27.61
+nrm2 65536 23.62
+asum 65536 25.02
+axpy 65536 14.97
+axpby 65536 19.13
+dot 1048576 97.61
+nrm2 1048576 120.53
+asum 1048576 98.33
+axpy 1048576 122.5
+axpby 1048576 191.73
+dot 4194304 324.2
+nrm2 4194304 176.29
+asum 4194304 471.86
+axpy 4194304 479.14
+axpby 4194304 787.1
+mv_row (128, 1024) 37.87
+addmv_row (128, 1024) 41.77
+mv_column (128, 1024) 40.07
+addmv_column (128, 1024) 43.04
+mv_row (4096, 1024) 268.65
+addmv_row (4096, 1024) 264.08
+mv_column (4096, 1024) 177.8
+addmv_column (4096, 1024) 181.59
+mv_row (1024, 4096) 263.72
+addmv_row (1024, 4096) 266.22
+mv_column (1024, 4096) 172.91
+addmv_column (1024, 4096) 175.56
+mv_row (4096, 4096) 942.88
+addmv_row (4096, 4096) 938.31
+mv_column (4096, 4096) 705.37
+addmv_column (4096, 4096) 710.85
+addr (128, 256) 15.96
+addr (1024, 1024) 93.08
+guard min_available_mib=4321 exit=0
