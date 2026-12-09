@@ -43,7 +43,7 @@ if(GIT_FOUND)
 endif()
 
 add_library(gemm_core STATIC src/runtime.cpp src/compiler.cpp src/common.cpp
-    src/reference.cpp src/plan.cpp src/benchmark.cpp src/optimizer.cpp src/autoresearch.cpp)
+    src/reference.cpp src/plan.cpp src/blas.cpp src/benchmark.cpp src/optimizer.cpp src/autoresearch.cpp)
 target_compile_features(gemm_core PUBLIC cxx_std_20)
 target_include_directories(gemm_core PUBLIC include "${LEVEL_ZERO_INCLUDE_DIR}")
 target_link_libraries(gemm_core PUBLIC "${LEVEL_ZERO_LIBRARY}")

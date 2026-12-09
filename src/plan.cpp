@@ -495,7 +495,7 @@ ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Compiler& compiler, S
 ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace* workspace, const Compiler& compiler,
                              Shape shape, Candidate candidate, Deadline deadline, BuildMetrics& metrics,
                              size_t scratch_limit)
-    : runtime_(runtime), workspace_(workspace) {
+    : runtime_(runtime), workspace_(workspace), shape_(shape) {
     candidate.validate();
     if (!workspace_ && !candidate.guarded_xmx())
         throw std::invalid_argument("external matrices require a guarded XMX plan");
@@ -728,6 +728,7 @@ void ExecutionPlan::add_packed_gemm(const Compiler& compiler, Shape full, Shape 
     if (!workitems) throw std::invalid_argument("device does not support the packing workgroup");
     const auto elements = std::max(layout.plane_a, multiply(leaf.m, leaf.p) / (xmx ? 2 : 1));
     const auto blocks = local_guards ? guard_blocks(leaf, layout) : elements / workitems + (elements % workitems != 0);
+    if (local_guards) packed_left_groups_ = layout.rows / 8;
     if (blocks > limits.maxGroupCountX)
         throw std::invalid_argument("packed GEMM transform exceeds the device dispatch limit");
     const auto pack_entry = local_guards ? "pack_xmx_tileguard" : guarded ? "pack_xmx_guarded" :
@@ -1050,9 +1051,11 @@ void ExecutionPlan::add_strassen(const Compiler& compiler, Shape full, Shape hal
     metrics.setup_ns += elapsed_ns(setup_started);
 }
 
-void ExecutionPlan::record_dispatches(const List& list) const {
+void ExecutionPlan::record_dispatches(const List& list, bool reuse_right) const {
     for (const auto& step : dispatches_) {
-        launch(list, step.kernel, step.groups);
+        auto groups = step.groups;
+        if (reuse_right && step.phase == Phase::transform) groups.groupCountX = packed_left_groups_;
+        launch(list, step.kernel, groups);
         if (step.fence) barrier(list);
     }
 }
@@ -1073,14 +1076,20 @@ void ExecutionPlan::execute() const {
 }
 
 void ExecutionPlan::execute(DeviceMatrices matrices) {
-    if (workspace_ || !matrices.a || !matrices.b || !matrices.c)
-        throw std::invalid_argument("expected external device matrices for this plan");
     if (dispatch_.get()) check(zeCommandListReset(dispatch_.get()), "zeCommandListReset");
     else dispatch_ = runtime_.list();
-    bind_guarded_matrices(matrices);
-    record_dispatches(dispatch_);
+    append(dispatch_, matrices);
     close(dispatch_);
     runtime_.submit(dispatch_);
+}
+
+void ExecutionPlan::append(const List& list, DeviceMatrices matrices, bool reuse_right) const {
+    if (workspace_ || !matrices.a || !matrices.b || !matrices.c)
+        throw std::invalid_argument("expected external device matrices for this plan");
+    if (reuse_right && !packed_left_groups_)
+        throw std::invalid_argument("right-hand reuse requires a tile-guard plan");
+    bind_guarded_matrices(matrices);
+    record_dispatches(list, reuse_right);
 }
 
 double ExecutionPlan::resident() const {

@@ -28,3 +28,7 @@ target_link_options(practical_matmul_xpu PRIVATE -fsycl)
 target_compile_definitions(gemm_core PUBLIC _GLIBCXX_USE_CXX11_ABI=${torch_cxx11_abi})
 target_link_libraries(practical_matmul_xpu PRIVATE gemm_core "${torch_cpu_library}" "${c10_library}"
     "${torch_xpu_library}" "${c10_xpu_library}")
+
+add_executable(tune-prepared tune_prepared.cpp)
+target_compile_options(tune-prepared PRIVATE -Wall -Wextra -Wpedantic)
+target_link_libraries(tune-prepared PRIVATE gemm_core)

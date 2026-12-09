@@ -1,0 +1,14 @@
+guard admit_mib=1300 available_mib=5744 deadline_epoch=1796846817 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+linear 1 1024 4096 289.51
+linear 16 1024 4096 186.31
+linear 128 768 3072 190.17
+linear 128 1024 4096 331.14
+linear 512 1024 4096 1190.14
+linear 1024 1024 1024 620.71
+linear 1024 1024 4096 2391.03
+linear 1024 4096 1024 10448.68
+linear 2048 2048 2048 4601.93
+bmm 8 128 64 128 38.98
+bmm 8 128 128 64 39.55
+bmm 16 64 64 64 34.53
+guard min_available_mib=5158 exit=0

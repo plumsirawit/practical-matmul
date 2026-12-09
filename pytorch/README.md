@@ -1,5 +1,7 @@
 # Local PyTorch XPU operator
 
+For the expanded `linear`, `addmm`, and batched GEMM surface, see [PyTorch BLAS backend research](BLAS.md).
+
 `practical_matmul_xpu.mm(a, b)` opts into the saved guarded XMX plans for contiguous, 64-byte-aligned FP32 squares of order 1024 or 2048 on this laptop's Intel Arc. The wrapper calls `torch.mm` for other shapes, dtypes, layouts, devices, training operations, autocast, and compiled graphs. The extension registers its own operator namespace through the PyTorch dispatcher. Ordinary `torch.mm` calls continue through PyTorch. [PyTorch custom XPU operators](https://docs.pytorch.org/tutorials/advanced/cpp_custom_ops_sycl.html)
 
 The C++ adapter obtains the Level Zero device and context from the current PyTorch XPU stream. It uses PyTorch's existing device pointers and allocates the output with PyTorch. SYCL supplies the native handles and waits for pending work in that stream. The GEMM itself uses raw Level Zero, including allocation of scratch, command recording, submission, and completion. The first call loads the tested native modules and subsequent calls bind the current tensor addresses. Each call waits for the native queue before returning. This makes the initial integration synchronous and avoids host staging.

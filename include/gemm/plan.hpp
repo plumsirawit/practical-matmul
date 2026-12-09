@@ -136,6 +136,10 @@ public:
     void execute() const;
     // The caller owns the matrices and serializes calls. Their device work must already be complete.
     void execute(DeviceMatrices matrices);
+    // Appends the guarded product and its barriers to a caller-owned open list.
+    // Reuse requires a completed tile-guard pack of the same unchanged B.
+    void append(const List& list, DeviceMatrices matrices, bool reuse_right = false) const;
+    Shape shape() const { return shape_; }
     double resident() const;
     double end_to_end() const;
     void prepare_fused_transfers();
@@ -145,7 +149,7 @@ public:
 private:
     ExecutionPlan(const Runtime& runtime, const Workspace* workspace, const Compiler& compiler,
                   Shape shape, Candidate candidate, Deadline deadline, BuildMetrics& metrics, size_t scratch_limit);
-    void record_dispatches(const List& list) const;
+    void record_dispatches(const List& list, bool reuse_right = false) const;
     void bind_guarded_matrices(DeviceMatrices matrices) const;
     enum class Phase { transform, product, recombine };
     struct Dispatch {
@@ -170,10 +174,12 @@ private:
 
     const Runtime& runtime_;
     const Workspace* workspace_;
+    const Shape shape_;
     std::optional<Buffer> scratch_;
     Module module_, transform_module_;
     std::vector<Dispatch> dispatches_;
     List dispatch_, fused_transfers_;
+    uint32_t packed_left_groups_{};
     bool relaxed_{};
 };
 }

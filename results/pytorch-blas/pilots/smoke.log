@@ -1,0 +1,6 @@
+guard admit_mib=1300 available_mib=5976 deadline_epoch=1796847085 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+strided SGEMM passed
+batch with shared input passed
+linear (1, 1024, 4096) scaled error 0.0033831575741305586
+linear (1024, 1024, 1024) scaled error 0.00797985575037492
+guard min_available_mib=4642 exit=0

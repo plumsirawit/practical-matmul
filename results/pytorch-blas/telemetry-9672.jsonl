@@ -1,0 +1,8 @@
+{"epoch": 1796847543.5772257, "available_mib": 5392, "gpu_actual_mhz": "900", "gpu_requested_mhz": "867", "gpu_throttle_reasons": "none", "cpu_package_millicelsius": "61000"}
+{"epoch": 1796847544.5778594, "available_mib": 5091, "gpu_actual_mhz": "800", "gpu_requested_mhz": "800", "gpu_throttle_reasons": "none", "cpu_package_millicelsius": "64000"}
+{"epoch": 1796847545.578642, "available_mib": 4097, "gpu_actual_mhz": "0", "gpu_requested_mhz": "1950", "gpu_throttle_reasons": "none", "cpu_package_millicelsius": "74000"}
+{"epoch": 1796847546.5797956, "available_mib": 4041, "gpu_actual_mhz": "1950", "gpu_requested_mhz": "1950", "gpu_throttle_reasons": "none", "cpu_package_millicelsius": "74000"}
+{"epoch": 1796847547.580666, "available_mib": 4104, "gpu_actual_mhz": "1950", "gpu_requested_mhz": "1950", "gpu_throttle_reasons": "none", "cpu_package_millicelsius": "68000"}
+{"epoch": 1796847548.5814908, "available_mib": 4222, "gpu_actual_mhz": "1950", "gpu_requested_mhz": "1950", "gpu_throttle_reasons": "none", "cpu_package_millicelsius": "66000"}
+{"epoch": 1796847549.5823047, "available_mib": 4213, "gpu_actual_mhz": "0", "gpu_requested_mhz": "1950", "gpu_throttle_reasons": "pl2", "cpu_package_millicelsius": "80000"}
+{"epoch": 1796847550.583663, "available_mib": 4282, "gpu_actual_mhz": "1950", "gpu_requested_mhz": "1950", "gpu_throttle_reasons": "none", "cpu_package_millicelsius": "67000"}

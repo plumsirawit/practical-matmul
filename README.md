@@ -91,3 +91,5 @@ The panel Strassen and Winograd plans still use seven half-order products. The p
 The opt-in packed plans compare native FP32 packing with XMX matrix instructions that split FP32 operands into FP16 or BF16 components. The guarded FP16 plans can use native FP32 FMA for wider inputs. Replayable plans and matched oneDNN and oneMKL runs cover resident GEMM and a single-submit host-to-host path. [Results, numerical checks, and reproduction commands](results/autoresearch/2026-12-09/README.md)
 
 An optional local PyTorch operator replays the guarded 1024³ and 2048³ plans directly on PyTorch XPU tensor allocations. [Build, usage, and PyTorch benchmarks](pytorch/README.md)
+
+The BLAS research stage adds native FP32 strided and batched GEMM plus prepared XMX weights for linear layers. It measures individual operators and a two-layer MLP against the installed PyTorch. [BLAS coverage, tuning, and results](pytorch/BLAS.md)
