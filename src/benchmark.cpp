@@ -35,7 +35,7 @@ double percentile(const std::vector<double>& sorted, double p) {
 Sizes checked_workspace(Shape shape, const Device& device, const Settings& settings, const Environment& env, bool searching) {
     const Sizes sizes(shape);
     const auto device_bytes = sizes.device_bytes();
-    const auto host_bytes = add(device_bytes, add(multiply(sizes.case_bytes(), searching ? 2 : 1), multiply(shape.p, sizeof(int64_t))));
+    const auto host_bytes = add(settings.shared_allocations ? 0 : device_bytes, add(multiply(sizes.case_bytes(), searching ? 2 : 1), multiply(shape.p, sizeof(int64_t))));
     if (device_bytes > settings.device_limit || host_bytes > settings.host_limit)
         throw std::invalid_argument("shape " + shape.text() + " exceeds configured GPU or host memory budget");
     if (env.available_memory && add(device_bytes, host_bytes) > env.available_memory / 2)
@@ -53,7 +53,8 @@ std::string settings_json(const Settings& settings) {
         {"host_limit_bytes", to_string(settings.host_limit)}, {"scratch_limit_bytes", to_string(settings.scratch_limit)},
         {"max_candidates", to_string(settings.max_candidates)}, {"search_budget_seconds", to_string(settings.budget_seconds)},
         {"timestamps", json::boolean(settings.timestamps)},
-        {"explore_register_tiles", json::boolean(settings.explore_register_tiles)}});
+        {"explore_register_tiles", json::boolean(settings.explore_register_tiles)},
+        {"explore_advanced_tiles", json::boolean(settings.explore_advanced_tiles)}});
 }
 
 void check_deadline(Deadline deadline) {
@@ -138,7 +139,7 @@ Experiment::Experiment(const Runtime& runtime, const Compiler& compiler, const S
                        Shape shape_, const fs::path& results, bool searching)
     : shape(shape_), runtime_(runtime), compiler_(compiler), settings_(settings), sizes_(shape),
       environment_(environment(runtime.device().properties.deviceId)),
-      workspace_(runtime, checked_workspace(shape, runtime.device(), settings, environment_, searching)),
+      workspace_(runtime, checked_workspace(shape, runtime.device(), settings, environment_, searching), settings.shared_allocations),
       run_id_(utc_now() + "-" + to_string(getpid()) + "-" + hex(Clock::now().time_since_epoch().count())),
       device_json_(runtime.device().json()), settings_json_(settings_json(settings)) {
     if (!results.empty()) {
@@ -233,13 +234,15 @@ void Experiment::measure(std::span<Trial*> trials, Measurement mode, Deadline de
     }
     if (mode != Measurement::final) return;
 
-    for (size_t i = 0; i < warmups; ++i) {
-        shuffle(order, random);
-        for (auto trial : order) trial->plan->end_to_end();
-    }
-    for (size_t i = 0; i < repeats; ++i) {
-        shuffle(order, random);
-        for (auto trial : order) trial->end_to_end.push_back(trial->plan->end_to_end());
+    if (!workspace_.shared()) {
+        for (size_t i = 0; i < warmups; ++i) {
+            shuffle(order, random);
+            for (auto trial : order) trial->plan->end_to_end();
+        }
+        for (size_t i = 0; i < repeats; ++i) {
+            shuffle(order, random);
+            for (auto trial : order) trial->end_to_end.push_back(trial->plan->end_to_end());
+        }
     }
     if (!settings_.timestamps) return;
     for (auto trial : order) {
@@ -288,9 +291,11 @@ void Experiment::log(const Trial& trial, std::string_view stage, double search_n
         {"device", device_json_}, {"environment", environment_.json}, {"settings", settings_json_},
         {"candidate", trial.candidate.json()}, {"stage", quote(stage)}, {"selection", selection}, {"passed", json::boolean(trial.passed())},
         {"verification", json::array(cases)}, {"failure", trial.failure.empty() ? "null" : quote(trial.failure)},
-        {"memory_mode", quote("device_buffers_pinned_host_copies")},
-        {"peak_requested_level_zero_bytes", to_string(multiply(2, sizes_.device_bytes()))},
-        {"device_buffer_bytes", to_string(sizes_.device_bytes())}, {"host_staging_bytes", to_string(sizes_.device_bytes())},
+        {"memory_mode", quote(workspace_.shared() ? "shared_allocations" : "device_buffers_pinned_host_copies")},
+        {"peak_requested_level_zero_bytes", to_string(multiply(workspace_.shared() ? 1 : 2, sizes_.device_bytes()))},
+        {"device_buffer_bytes", to_string(workspace_.shared() ? 0 : sizes_.device_bytes())},
+        {"shared_buffer_bytes", to_string(workspace_.shared() ? sizes_.device_bytes() : 0)},
+        {"host_staging_bytes", to_string(workspace_.shared() ? 0 : sizes_.device_bytes())},
         {"global_scratch_bytes", "0"}, {"requested_slm_bytes_per_group", to_string(trial.candidate.slm())},
         {"compiled_slm_bytes", to_string(build.local_bytes)}, {"compiled_private_bytes", to_string(build.private_bytes)},
         {"compiled_spill_bytes", to_string(build.spill_bytes)}, {"compiled_max_group_size", to_string(build.kernel_group_limit)}, {"compiler", quote(compiler_.version())},
@@ -302,7 +307,8 @@ void Experiment::log(const Trial& trial, std::string_view stage, double search_n
         {"measurement_warmups", to_string(warmup_count(settings_, mode))},
         {"measurement_repeats_requested", to_string(sample_count(settings_, mode))},
         {"resident_boundary", quote("closed_list_submit_and_synchronize")},
-        {"end_to_end_boundary", quote("staged_upload_then_plan_then_download_three_synchronized_submissions")},
+        {"end_to_end_boundary", workspace_.shared() ? "null" :
+            quote("staged_upload_then_plan_then_download_three_synchronized_submissions")},
         {"resident", distribution(trial.resident)}, {"end_to_end", distribution(trial.end_to_end)},
         {"profiled_host", distribution(trial.profile_host)}, {"kernel_global", distribution(trial.profile_global)},
         {"kernel_context", distribution(trial.profile_context)}, {"profile_issue", quote(trial.profile_issue)},
@@ -317,6 +323,8 @@ void Experiment::log(const Trial& trial, std::string_view stage, double search_n
     if (trial.candidate.registers != RegisterKernel::none)
         std::cout << " k=" << trial.candidate.tile << " per-item=" << trial.candidate.rows_per_item
                   << 'x' << trial.candidate.cols_per_item;
+    if (trial.candidate.registers == RegisterKernel::block_advanced)
+        std::cout << ' ' << name(trial.candidate.schedule) << " grf=" << trial.candidate.grf;
     if (trial.passed() && std::isfinite(ns)) std::cout << " median=" << ns / 1000 << " us";
     if (!trial.passed()) std::cout << " failed: " << trial.failure;
     std::cout << '\n';

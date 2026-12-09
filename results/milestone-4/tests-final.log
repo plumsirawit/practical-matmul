@@ -1,0 +1,136 @@
+2026-12-09T05:52:06+01:00
+Test project /home/sirawit/Documents/practical-matmul/build
+      Start  1: cpu-core
+ 1/15 Test  #1: cpu-core .........................   Passed    0.00 sec
+      Start  2: gpu-probe
+ 2/15 Test  #2: gpu-probe ........................   Passed    0.03 sec
+      Start  3: gpu-vector-add
+ 3/15 Test  #3: gpu-vector-add ...................   Passed    0.05 sec
+      Start  4: gpu-naive-smoke
+ 4/15 Test  #4: gpu-naive-smoke ..................   Passed    0.10 sec
+      Start  5: gpu-tiled-8-smoke
+ 5/15 Test  #5: gpu-tiled-8-smoke ................   Passed    0.08 sec
+      Start  6: gpu-tiled-16-smoke
+ 6/15 Test  #6: gpu-tiled-16-smoke ...............   Passed    0.07 sec
+      Start  7: gpu-tiled-32-smoke
+ 7/15 Test  #7: gpu-tiled-32-smoke ...............   Passed    0.08 sec
+      Start  8: gpu-tune-and-replay-tails
+ 8/15 Test  #8: gpu-tune-and-replay-tails ........   Passed    0.61 sec
+      Start  9: gpu-block-io-tails
+ 9/15 Test  #9: gpu-block-io-tails ...............   Passed    0.20 sec
+      Start 10: gpu-block-io-store-tails
+10/15 Test #10: gpu-block-io-store-tails .........   Passed    0.48 sec
+      Start 11: gpu-advanced-pipeline
+11/15 Test #11: gpu-advanced-pipeline ............   Passed    0.08 sec
+      Start 12: gpu-advanced-prefetch
+12/15 Test #12: gpu-advanced-prefetch ............   Passed    0.04 sec
+      Start 13: gpu-split-k
+13/15 Test #13: gpu-split-k ......................   Passed    0.35 sec
+      Start 14: gpu-shared
+14/15 Test #14: gpu-shared .......................   Passed    0.06 sec
+      Start 15: gpu-xmx-probe
+15/15 Test #15: gpu-xmx-probe ....................   Passed    0.03 sec
+
+100% tests passed out of 15
+
+Label Time Summary:
+cpu    =   0.00 sec*proc (1 test)
+gpu    =   2.27 sec*proc (14 tests)
+
+Total Test time (real) =   2.29 sec
+Test project /home/sirawit/Documents/practical-matmul/build-baselines
+      Start  1: cpu-core
+ 1/16 Test  #1: cpu-core .........................   Passed    0.00 sec
+      Start  2: gpu-probe
+ 2/16 Test  #2: gpu-probe ........................   Passed    0.04 sec
+      Start  3: gpu-vector-add
+ 3/16 Test  #3: gpu-vector-add ...................   Passed    0.03 sec
+      Start  4: gpu-naive-smoke
+ 4/16 Test  #4: gpu-naive-smoke ..................   Passed    0.09 sec
+      Start  5: gpu-tiled-8-smoke
+ 5/16 Test  #5: gpu-tiled-8-smoke ................   Passed    0.09 sec
+      Start  6: gpu-tiled-16-smoke
+ 6/16 Test  #6: gpu-tiled-16-smoke ...............   Passed    0.11 sec
+      Start  7: gpu-tiled-32-smoke
+ 7/16 Test  #7: gpu-tiled-32-smoke ...............   Passed    0.07 sec
+      Start  8: gpu-tune-and-replay-tails
+ 8/16 Test  #8: gpu-tune-and-replay-tails ........   Passed    0.63 sec
+      Start  9: gpu-block-io-tails
+ 9/16 Test  #9: gpu-block-io-tails ...............   Passed    0.04 sec
+      Start 10: gpu-block-io-store-tails
+10/16 Test #10: gpu-block-io-store-tails .........   Passed    0.07 sec
+      Start 11: gpu-advanced-pipeline
+11/16 Test #11: gpu-advanced-pipeline ............   Passed    0.06 sec
+      Start 12: gpu-advanced-prefetch
+12/16 Test #12: gpu-advanced-prefetch ............   Passed    0.07 sec
+      Start 13: gpu-split-k
+13/16 Test #13: gpu-split-k ......................   Passed    0.06 sec
+      Start 14: gpu-shared
+14/16 Test #14: gpu-shared .......................   Passed    0.06 sec
+      Start 15: gpu-xmx-probe
+15/16 Test #15: gpu-xmx-probe ....................   Passed    0.03 sec
+      Start 16: gpu-external-baselines
+16/16 Test #16: gpu-external-baselines ...........   Passed    0.19 sec
+
+100% tests passed out of 16
+
+Label Time Summary:
+cpu    =   0.00 sec*proc (1 test)
+gpu    =   1.65 sec*proc (15 tests)
+
+Total Test time (real) =   1.66 sec
+tuning_preliminary 3,257,259 naive 16x8 median=118.296 us
+tuning_preliminary 3,257,259 tiled 8x8 unroll=1 median=61.307 us
+tuning_preliminary 3,257,259 tiled 16x16 unroll=1 median=56.143 us
+tuning_preliminary 3,257,259 tiled 32x32 unroll=1 median=50.476 us
+tuning_preliminary 3,257,259 tiled 8x8 unroll=4 median=49.519 us
+tuning_preliminary 3,257,259 tiled 16x16 unroll=4 median=41.466 us
+tuning_preliminary 3,257,259 tiled 32x32 unroll=4 median=33.592 us
+tuning_preliminary 3,257,259 split_k 16x8 unroll=16 k=16 per-item=1x2 median=20.001 us
+tuning_preliminary 3,257,259 split_k 16x8 unroll=16 k=16 per-item=1x1 median=25.622 us
+tuning_preliminary 3,257,259 split_k 16x8 unroll=16 k=16 per-item=1x4 median=33.927 us
+tuning_preliminary 3,257,259 split_k 16x16 unroll=16 k=16 per-item=1x2 median=20.746 us
+tuning_preliminary 3,257,259 split_k 16x16 unroll=16 k=16 per-item=1x1 median=25.94 us
+tuning_preliminary 3,257,259 split_k 16x16 unroll=16 k=16 per-item=1x4 median=29.772 us
+tuning_preliminary 3,257,259 split_k 16x4 unroll=16 k=16 per-item=1x2 median=33.76 us
+tuning_preliminary 3,257,259 split_k 16x4 unroll=16 k=16 per-item=1x1 median=25.839 us
+tuning_preliminary 3,257,259 split_k 16x4 unroll=16 k=16 per-item=1x4 median=49.582 us
+tuning_preliminary 3,257,259 split_k 16x32 unroll=16 k=16 per-item=1x2 median=29.799 us
+tuning_preliminary 3,257,259 split_k 16x32 unroll=16 k=16 per-item=1x1 median=33.831 us
+tuning_preliminary 3,257,259 split_k 16x32 unroll=16 k=16 per-item=1x4 median=30.149 us
+tuning_preliminary 3,257,259 split_k 16x2 unroll=16 k=16 per-item=1x2 median=45.612 us
+tuning_preliminary 3,257,259 split_k 16x2 unroll=16 k=16 per-item=1x1 median=33.58 us
+tuning_preliminary 3,257,259 split_k 16x2 unroll=16 k=16 per-item=1x4 median=89.005 us
+tuning_interleaved 3,257,259 naive 16x8 median=179.393 us
+tuning_interleaved 3,257,259 tiled 8x8 unroll=1 median=89.5335 us
+tuning_interleaved 3,257,259 tiled 16x16 unroll=1 median=73.2095 us
+tuning_interleaved 3,257,259 tiled 32x32 unroll=1 median=69.0445 us
+tuning_interleaved 3,257,259 tiled 8x8 unroll=4 median=69.135 us
+tuning_interleaved 3,257,259 tiled 16x16 unroll=4 median=53.4495 us
+tuning_interleaved 3,257,259 tiled 32x32 unroll=4 median=45.8805 us
+tuning_interleaved 3,257,259 split_k 16x8 unroll=16 k=16 per-item=1x2 median=29.9445 us
+tuning_interleaved 3,257,259 split_k 16x8 unroll=16 k=16 per-item=1x1 median=26.1755 us
+tuning_interleaved 3,257,259 split_k 16x8 unroll=16 k=16 per-item=1x4 median=41.8335 us
+tuning_interleaved 3,257,259 split_k 16x16 unroll=16 k=16 per-item=1x2 median=25.908 us
+tuning_interleaved 3,257,259 split_k 16x16 unroll=16 k=16 per-item=1x1 median=29.809 us
+tuning_interleaved 3,257,259 split_k 16x16 unroll=16 k=16 per-item=1x4 median=33.7415 us
+tuning_interleaved 3,257,259 split_k 16x4 unroll=16 k=16 per-item=1x2 median=37.706 us
+tuning_interleaved 3,257,259 split_k 16x4 unroll=16 k=16 per-item=1x1 median=29.85 us
+tuning_interleaved 3,257,259 split_k 16x4 unroll=16 k=16 per-item=1x4 median=57.507 us
+tuning_interleaved 3,257,259 split_k 16x32 unroll=16 k=16 per-item=1x2 median=33.657 us
+tuning_interleaved 3,257,259 split_k 16x32 unroll=16 k=16 per-item=1x1 median=33.826 us
+tuning_interleaved 3,257,259 split_k 16x32 unroll=16 k=16 per-item=1x4 median=29.7485 us
+tuning_interleaved 3,257,259 split_k 16x2 unroll=16 k=16 per-item=1x2 median=53.4765 us
+tuning_interleaved 3,257,259 split_k 16x2 unroll=16 k=16 per-item=1x1 median=37.7635 us
+tuning_interleaved 3,257,259 split_k 16x2 unroll=16 k=16 per-item=1x4 median=89.1575 us
+tuning_ranking 3,257,259 split_k 16x16 unroll=16 k=16 per-item=1x2 median=25.98 us
+tuning_ranking 3,257,259 split_k 16x8 unroll=16 k=16 per-item=1x1 median=25.9725 us
+tuning_ranking 3,257,259 split_k 16x32 unroll=16 k=16 per-item=1x4 median=29.9045 us
+tuning_ranking 3,257,259 naive 16x8 median=178.595 us
+validation 3,257,259 split_k 16x8 unroll=16 k=16 per-item=1x1 median=26.008 us
+validation 3,257,259 split_k 16x16 unroll=16 k=16 per-item=1x2 median=22.117 us
+validation 3,257,259 split_k 16x32 unroll=16 k=16 per-item=1x4 median=26.14 us
+validation 3,257,259 naive 16x8 median=156.327 us
+selection 3,257,259 split_k 16x8 unroll=16 k=16 per-item=1x1 median=26.008 us
+saved build/m4-default-grid.plan
+22

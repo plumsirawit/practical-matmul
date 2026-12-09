@@ -190,18 +190,26 @@ std::string Device::json() const {
 }
 
 
-Buffer::Buffer(ze_context_handle_t context, const Device& device, size_t size, bool host)
+Buffer::Buffer(ze_context_handle_t context, const Device& device, size_t size, AllocationKind kind)
     : context_(context), size_(size) {
     if (!size || size > device.properties.maxMemAllocSize)
         throw std::invalid_argument("buffer size exceeds Level Zero allocation limit");
-    if (host) {
-        ze_host_mem_alloc_desc_t desc{};
-        desc.stype = ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC;
-        check(zeMemAllocHost(context, &desc, size, 64, &ptr_), "zeMemAllocHost");
-    } else {
-        ze_device_mem_alloc_desc_t desc{};
-        desc.stype = ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC;
-        check(zeMemAllocDevice(context, &desc, size, 64, device.handle, &ptr_), "zeMemAllocDevice");
+    ze_host_mem_alloc_desc_t host{};
+    host.stype = ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC;
+    ze_device_mem_alloc_desc_t local{};
+    local.stype = ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC;
+    switch (kind) {
+    case AllocationKind::host:
+        check(zeMemAllocHost(context, &host, size, 64, &ptr_), "zeMemAllocHost");
+        break;
+    case AllocationKind::device:
+        check(zeMemAllocDevice(context, &local, size, 64, device.handle, &ptr_), "zeMemAllocDevice");
+        break;
+    case AllocationKind::shared:
+        if (!(device.access.sharedSingleDeviceAllocCapabilities & ZE_MEMORY_ACCESS_CAP_FLAG_RW))
+            throw std::runtime_error("GPU does not report read/write access to shared allocations");
+        check(zeMemAllocShared(context, &local, &host, size, 64, device.handle, &ptr_), "zeMemAllocShared");
+        break;
     }
 }
 
@@ -225,7 +233,7 @@ Runtime::Runtime(const Device& device) : device_(device) {
     check(zeCommandQueueCreate(context(), device.handle, &queue_desc, queue_.put()), "zeCommandQueueCreate");
 }
 
-Buffer Runtime::allocate(size_t size, bool host) const { return Buffer(context(), device_, size, host); }
+Buffer Runtime::allocate(size_t size, AllocationKind kind) const { return Buffer(context(), device_, size, kind); }
 
 List Runtime::list() const {
     List result;

@@ -41,3 +41,7 @@ The first replay exposed a varying driver UUID even when the device UUID, driver
 ## Milestone 3
 
 The external comparison adds Intel oneMKL and oneDNN on the same Arc GPU, using the four saved quick-suite plans. [Milestone 3 findings and raw data](milestone-3.md)
+
+## Milestone 4
+
+Six matched rounds compare the advanced classical kernels with prior Level Zero plans, shared allocations, oneMKL, and oneDNN. [Milestone 4 report](milestone-4/README.md)

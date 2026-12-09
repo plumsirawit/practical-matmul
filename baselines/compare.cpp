@@ -45,7 +45,7 @@ struct Options {
     size_t round = 0;
     uint32_t device_id = 0x64a0;
     std::string uuid;
-    bool skip = false, require_all = false;
+    bool skip = false, require_all = false, compare_shared = false;
 };
 
 [[maybe_unused]] std::optional<sycl::device> find_sycl_device(const Device& raw) {
@@ -204,6 +204,7 @@ struct Method {
     std::string name, issue;
     std::string metadata = "null";
     double setup_ns{};
+    bool explicit_copies = true;
     std::function<void(const TestCase&, bool)> prepare;
     std::function<double(bool)> sample;
     std::function<std::span<const float>()> output;
@@ -260,6 +261,7 @@ void measure(std::span<Method> methods, const Options& settings) {
         for (size_t i = 0; i < settings.warmups + settings.repeats; ++i) {
             for (size_t k = order.size(); k > 1; --k) std::swap(order[k - 1], order[random.next() % k]);
             for (auto* method : order) {
+                if (transfers && !method->explicit_copies) continue;
                 const auto ns = method->sample(transfers);
                 if (i >= settings.warmups)
                     (transfers ? method->end_to_end : method->resident).push_back(ns);
@@ -298,13 +300,15 @@ void report(std::ostream& output, const Device& device, const Environment& env, 
             {"device", device.json()}, {"environment", env.json}, {"backend", method.metadata},
             {"seed", quote(to_string(settings.seed))}, {"warmups", to_string(settings.warmups)},
             {"repeats", to_string(settings.repeats)}, {"verification", json::array(cases)}, {"setup_ns", number(method.setup_ns)},
-            {"memory_mode", quote("explicit_device_allocation_and_pinned_host_copies")},
+            {"memory_mode", quote(method.explicit_copies ? "explicit_device_allocation_and_pinned_host_copies" :
+                                                          "shared_allocations")},
             {"resident_boundary", quote("host_api_submit_through_completion")},
-            {"end_to_end_boundary", quote("staged_upload_wait_then_plan_wait_then_download_wait")},
+            {"end_to_end_boundary", method.explicit_copies ?
+                quote("staged_upload_wait_then_plan_wait_then_download_wait") : "null"},
             {"resident", distribution(method.resident)}, {"end_to_end", distribution(method.end_to_end)},
             {"effective_gflops", method.passed() ? number(2.0 * shape.n * shape.m * shape.p / ns) : "null"},
-            {"speedup_vs_level_zero_naive", method.passed() ? number(naive_ns / ns) : "null"},
-            {"speedup_vs_level_zero_selected", method.passed() && has_plan ? number(selected_ns / ns) : "null"}}) << '\n';
+            {"speedup_vs_level_zero_naive", method.passed() && method.explicit_copies ? number(naive_ns / ns) : "null"},
+            {"speedup_vs_level_zero_selected", method.passed() && method.explicit_copies && has_plan ? number(selected_ns / ns) : "null"}}) << '\n';
         std::cout << shape.text() << ' ' << method.name << ' ' << status;
         if (method.passed()) std::cout << ' ' << ns / 1000 << " us";
         if (!method.issue.empty()) std::cout << " (" << method.issue << ')';
@@ -329,8 +333,9 @@ bool compare(const Request& request, const Runtime& runtime, const Compiler& com
     const auto env = environment(device.properties.deviceId);
     constexpr size_t limit = 512 * 1024 * 1024;
     const auto matrix_bytes = sizes.device_bytes();
-    const auto device_bytes = multiply(matrix_bytes, queue ? 2 : 1);
-    const auto host_bytes = add(device_bytes, add(sizes.case_bytes(), multiply(shape.p, sizeof(int64_t))));
+    const auto staged_bytes = multiply(matrix_bytes, queue ? 2 : 1);
+    const auto device_bytes = add(staged_bytes, settings.compare_shared ? matrix_bytes : 0);
+    const auto host_bytes = add(staged_bytes, add(sizes.case_bytes(), multiply(shape.p, sizeof(int64_t))));
     const auto total = add(device_bytes, host_bytes);
     const auto available = env.available_memory ? env.available_memory / 2 : SIZE_MAX;
     const size_t max_alloc = device.properties.maxMemAllocSize;
@@ -343,12 +348,13 @@ bool compare(const Request& request, const Runtime& runtime, const Compiler& com
     if (request.plan) check_saved(*request.plan, device, compiler);
     if (request.reference) check_saved(*request.reference, device, compiler);
     Workspace raw(runtime, sizes);
+    std::optional<Workspace> shared_workspace;
     const auto setup_start = Clock::now();
     BuildMetrics naive_build;
     ExecutionPlan naive(runtime, raw, compiler, shape, {}, Deadline::max(), naive_build);
     const auto naive_setup_ns = elapsed_ns(setup_start);
     const bool naive_selected = request.plan && request.plan->candidate == Candidate{};
-    std::optional<ExecutionPlan> tuned, previous;
+    std::optional<ExecutionPlan> tuned, previous, shared_plan;
     std::optional<SyclWorkspace> sycl_buffers;
 #ifdef GEMM_HAS_ONEDNN
     std::optional<DnnlMatmul> dnnl;
@@ -356,7 +362,7 @@ bool compare(const Request& request, const Runtime& runtime, const Compiler& com
     if (queue) sycl_buffers.emplace(*queue, sizes);
 
     std::vector<Method> methods;
-    methods.reserve(5);
+    methods.reserve(6);
     auto& baseline = methods.emplace_back("level-zero-naive");
     baseline.metadata = raw_metadata({}, naive_build, naive_selected);
     baseline.setup_ns = naive_setup_ns;
@@ -380,6 +386,21 @@ bool compare(const Request& request, const Runtime& runtime, const Compiler& com
     if (request.reference && request.reference->cache_key != naive_build.build.key &&
         (!request.plan || request.reference->cache_key != request.plan->cache_key))
         attach_saved(*request.reference, "level-zero-previous", previous, false);
+
+    if (settings.compare_shared) {
+        auto& method = methods.emplace_back("level-zero-shared");
+        method.explicit_copies = false;
+        const auto start = Clock::now();
+        const auto candidate = request.plan ? request.plan->candidate : Candidate{};
+        BuildMetrics build;
+        shared_workspace.emplace(runtime, sizes, true);
+        shared_plan.emplace(runtime, *shared_workspace, compiler, shape, candidate, Deadline::max(), build);
+        if (request.plan && request.plan->cache_key != build.build.key)
+            throw std::runtime_error("shared experiment does not match the selected native cache key");
+        method.metadata = raw_metadata(candidate, build, false);
+        method.setup_ns = elapsed_ns(start);
+        attach(method, *shared_workspace, [&] { shared_plan->execute(); });
+    }
 
     auto& mkl = methods.emplace_back("onemkl");
 #ifdef GEMM_HAS_ONEMKL
@@ -445,7 +466,7 @@ bool compare(const Request& request, const Runtime& runtime, const Compiler& com
 
 void usage() {
     std::cout << "gemm-compare (--suite smoke|quick | --shape N,M,P | --plan PATH)...\n"
-                 "  --reference-plan PATH --repeats N --warmups N --seed N --round N --results PATH --require-all\n"
+                 "  --reference-plan PATH --compare-shared --repeats N --warmups N --seed N --round N --results PATH --require-all\n"
                  "  --device HEX_ID --uuid HEX_UUID\n";
 }
 }
@@ -458,6 +479,7 @@ int main(int argc, char** argv) {
             const std::string_view option = argv[i];
             if (option == "--help") { usage(); return 0; }
             if (option == "--skip-unavailable") { options.skip = true; continue; }
+            if (option == "--compare-shared") { options.compare_shared = true; continue; }
             if (option == "--require-all") { options.require_all = true; continue; }
             if (++i >= argc) throw std::invalid_argument("missing value for " + std::string(option));
             const std::string_view value = argv[i];

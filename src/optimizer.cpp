@@ -14,6 +14,7 @@ namespace gemm {
 namespace {
 constexpr std::string_view plan_v1 = "GEMM_PLAN_1";
 constexpr std::string_view plan_v2 = "GEMM_PLAN_2";
+constexpr std::string_view plan_v3 = "GEMM_PLAN_3";
 
 void reject(Experiment& experiment, Trial& trial, std::string_view stage,
             Deadline start, std::string_view error) {
@@ -21,12 +22,41 @@ void reject(Experiment& experiment, Trial& trial, std::string_view stage,
     experiment.log(trial, stage, elapsed_ns(start));
 }
 
-std::vector<Candidate> grid(Shape shape, bool explore) {
+std::vector<Candidate> grid(Shape shape, const Settings& settings) {
     std::vector<Candidate> candidates{{}};
     for (const uint32_t unroll : {1, 4})
         for (const uint32_t tile : {8, 16, 32})
             candidates.push_back(Candidate::tiled(tile, unroll));
-    if (explore) {
+    if (settings.explore_advanced_tiles) {
+        if (shape.n <= 16 || shape.p <= 16) {
+            for (const uint32_t partitions : {8, 16, 4, 32, 2})
+                for (const uint32_t cols : {2, 1, 4})
+                    candidates.push_back(Candidate::split_k(partitions, cols));
+        }
+        if (shape.n < 4 || shape.m < 16 || shape.p < 16) return candidates;
+        struct Layout { uint32_t group_y, rows, cols; };
+        constexpr std::array layouts{Layout{1, 8, 2}, Layout{4, 16, 1}, Layout{2, 8, 1},
+            Layout{4, 8, 2}, Layout{2, 8, 2}, Layout{2, 4, 2}, Layout{4, 8, 4}, Layout{8, 16, 1}};
+        for (const auto& layout : layouts) {
+            const auto kernel = shape.m % 4 == 0 && shape.p % 4 != 0 ? RegisterKernel::block_io :
+                                                                 RegisterKernel::block_io_store;
+            candidates.push_back(Candidate::register_tile(kernel, 16, layout.group_y, 16, layout.rows, layout.cols, 16));
+        }
+        for (auto schedule : {OperandSchedule::serial, OperandSchedule::prefetch,
+                              OperandSchedule::pipeline, OperandSchedule::prefetch_two})
+            for (const auto& layout : layouts)
+                for (const uint32_t k : {16, 32})
+                    candidates.push_back(Candidate::advanced_tile(layout.group_y, k, layout.rows, layout.cols, schedule));
+        for (const auto& layout : layouts) {
+            candidates.push_back(Candidate::advanced_tile(layout.group_y, 8, layout.rows, layout.cols, OperandSchedule::serial));
+            for (const uint32_t grf : {128, 256}) {
+                candidates.push_back(Candidate::advanced_tile(layout.group_y, 16, layout.rows, layout.cols, OperandSchedule::pipeline, grf));
+                candidates.push_back(Candidate::advanced_tile(layout.group_y, 32, layout.rows, layout.cols, OperandSchedule::pipeline, grf));
+            }
+        }
+        return candidates;
+    }
+    if (settings.explore_register_tiles) {
         using Kernel = RegisterKernel;
         for (const auto kernel : {Kernel::block_io_store, Kernel::block_io}) {
             if (shape.n < 4 || shape.m < 16 || shape.p < 16) continue;
@@ -64,11 +94,19 @@ SavedPlan SavedPlan::load(const fs::path& path) {
     auto& c = plan.candidate;
     if (!(input >> version >> shape >> c.group_x >> c.group_y >> c.tile >> c.unroll))
         throw invalid();
-    if (version == plan_v2) {
+    if (version == plan_v2 || version == plan_v3) {
         uint32_t kernel = 0;
         if (!(input >> kernel >> c.rows_per_item >> c.cols_per_item))
             throw invalid();
         c.registers = static_cast<RegisterKernel>(kernel);
+        if (version == plan_v3) {
+            uint32_t schedule = 0;
+            if (c.registers != RegisterKernel::block_advanced || !(input >> schedule >> c.grf))
+                throw invalid();
+            c.schedule = static_cast<OperandSchedule>(schedule);
+        } else if (c.registers == RegisterKernel::block_advanced) {
+            throw invalid();
+        }
     } else if (version != plan_v1) {
         throw invalid();
     }
@@ -91,10 +129,13 @@ void SavedPlan::save(const fs::path& path) const {
         std::ostringstream out;
         const auto& c = candidate;
         const bool register_tile = c.registers != RegisterKernel::none;
-        out << (register_tile ? plan_v2 : plan_v1) << '\n' << shape.text() << '\n'
+        const bool advanced = c.registers == RegisterKernel::block_advanced;
+        out << (advanced ? plan_v3 : register_tile ? plan_v2 : plan_v1) << '\n' << shape.text() << '\n'
             << c.group_x << ' ' << c.group_y << ' ' << c.tile << ' ' << c.unroll;
         if (register_tile)
             out << ' ' << static_cast<uint32_t>(c.registers) << ' ' << c.rows_per_item << ' ' << c.cols_per_item;
+        if (advanced)
+            out << ' ' << static_cast<uint32_t>(c.schedule) << ' ' << c.grf;
         out << '\n'
             << std::quoted(device_identity) << '\n' << std::quoted(compiler_version) << '\n'
             << std::quoted(target) << '\n' << std::quoted(cache_key) << '\n';
@@ -110,7 +151,7 @@ void SavedPlan::save(const fs::path& path) const {
 Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const {
     const auto start = Clock::now();
     const auto deadline = start + std::chrono::seconds(settings_.budget_seconds);
-    const auto candidates = grid(experiment.shape, settings_.explore_register_tiles);
+    const auto candidates = grid(experiment.shape, settings_);
     std::vector<Trial> trials;
     trials.reserve(candidates.size());
     std::vector<Trial*> screened;
@@ -150,7 +191,7 @@ Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const 
             }
             experiment.log(trial, "tuning_preliminary", elapsed_ns(start));
         }
-        if (settings_.explore_register_tiles && !screened.empty()) {
+        if ((settings_.explore_register_tiles || settings_.explore_advanced_tiles) && !screened.empty()) {
             // Compiling many variants can bias short consecutive samples as GPU clocks change.
             std::vector<std::vector<double>> preliminary;
             preliminary.reserve(screened.size());

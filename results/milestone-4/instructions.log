@@ -1,0 +1,34 @@
+Intel Xe2 native zebin inspection with ocloc disasm -device 83951620.
+Instruction counts are static and include code for different branches.
+
+xmx
+  SIMD width: 16
+  GRF count: 128
+  2D block prefetches (null response): 0
+  DPAS instructions: 1
+
+large
+  SIMD width: 16
+  GRF count: 128
+  2D block prefetches (null response): 3
+  DPAS instructions: 0
+
+pipeline
+  SIMD width: 16
+  GRF count: 128
+  2D block prefetches (null response): 0
+  DPAS instructions: 0
+
+pipeline256
+  SIMD width: 16
+  GRF count: 256
+  2D block prefetches (null response): 0
+  DPAS instructions: 0
+
+1024 cubed same-geometry tuning screen, group 16x8, register tile 16x1, K tile 32.
+  serial, requested GRF 0, spill 0 B, median 600.163 us
+  prefetch, requested GRF 0, spill 0 B, median 586.967 us
+  pipeline, requested GRF 0, spill 2880 B, median 1003.317 us
+  prefetch_two, requested GRF 0, spill 0 B, median 588.164 us
+  pipeline, requested GRF 128, spill 2880 B, median 1025.698 us
+  pipeline, requested GRF 256, spill 0 B, median 599.114 us

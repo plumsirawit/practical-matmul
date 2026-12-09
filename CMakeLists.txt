@@ -81,8 +81,18 @@ if(BUILD_TESTING)
     add_test(NAME gpu-block-io-store-tails COMMAND gemm bench --algorithm block_io_store
         --shape 17,31,19 --shape 19,17,20 --shape 20,20,20 --repeats 10
         --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+    add_test(NAME gpu-advanced-pipeline COMMAND gemm bench --algorithm block_advanced --schedule pipeline
+        --shape 19,17,23 --shape 23,32,19 --shape 31,47,33 --repeats 10
+        --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+    add_test(NAME gpu-advanced-prefetch COMMAND gemm bench --algorithm block_advanced --schedule prefetch_two
+        --shape 31,97,33 --tile 32 --repeats 10 --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+    add_test(NAME gpu-split-k COMMAND gemm bench --algorithm split_k --shape 1,17,64 --shape 3,103,35
+        --repeats 10 --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+    add_test(NAME gpu-shared COMMAND gemm bench --algorithm block_advanced --schedule pipeline
+        --shape 19,17,23 --memory shared --repeats 10 --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+    add_test(NAME gpu-xmx-probe COMMAND gemm xmx-probe --skip-unavailable)
     set_tests_properties(gpu-probe gpu-vector-add gpu-naive-smoke gpu-tiled-8-smoke
-        gpu-block-io-tails gpu-block-io-store-tails
-        gpu-tiled-16-smoke gpu-tiled-32-smoke gpu-tune-and-replay-tails PROPERTIES
+        gpu-block-io-tails gpu-block-io-store-tails gpu-advanced-pipeline gpu-advanced-prefetch
+        gpu-split-k gpu-shared gpu-xmx-probe gpu-tiled-16-smoke gpu-tiled-32-smoke gpu-tune-and-replay-tails PROPERTIES
         LABELS gpu SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 45)
 endif()

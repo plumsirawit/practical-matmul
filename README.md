@@ -63,3 +63,7 @@ Milestone 3 adds an optional `gemm-compare` executable for Intel oneMKL and oneD
 ## Register-blocking exploration
 
 The opt-in `tune --explore-register-tiles` grid adds register tiles and Intel subgroup block I/O. [Kernel analysis, matched measurements, and replay commands](results/exploration/README.md)
+
+## Milestone 4 advanced classical kernels
+
+`tune --advanced-tiles` explores wider operand tiles, hardware prefetch, register double buffering, GRF allocation, and split-K for skinny shapes. `bench --memory shared` runs a separate shared-allocation experiment, and `xmx-probe` verifies a mixed-precision matrix instruction. [Milestone 4 findings and reproduction commands](results/milestone-4/README.md)

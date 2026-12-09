@@ -69,9 +69,11 @@ struct Device {
 
 Device select_device(uint32_t device_id, std::string_view uuid = {});
 
+enum class AllocationKind { device, host, shared };
+
 class Buffer {
 public:
-    Buffer(ze_context_handle_t context, const Device& device, size_t size, bool host);
+    Buffer(ze_context_handle_t context, const Device& device, size_t size, AllocationKind kind);
     ~Buffer();
     Buffer(const Buffer&) = delete;
     Buffer& operator=(const Buffer&) = delete;
@@ -88,7 +90,7 @@ struct KernelTime { double host_ns, global_ns, context_ns; };
 class Runtime {
 public:
     explicit Runtime(const Device& device);
-    Buffer allocate(size_t size, bool host = false) const;
+    Buffer allocate(size_t size, AllocationKind kind = AllocationKind::device) const;
     List list() const;
     void submit(const List& list) const;
     Module module(std::string_view binary, std::string& build_log, ze_module_format_t format = ZE_MODULE_FORMAT_NATIVE) const;

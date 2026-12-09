@@ -2,6 +2,7 @@
 #include "gemm/compiler.hpp"
 #include "gemm/runtime.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -32,9 +33,9 @@ void vector_add(const Runtime& runtime, const Compiler& compiler) {
     auto a = runtime.allocate(bytes);
     auto b = runtime.allocate(bytes);
     auto c = runtime.allocate(bytes);
-    auto ha = runtime.allocate(bytes, true);
-    auto hb = runtime.allocate(bytes, true);
-    auto hc = runtime.allocate(bytes, true);
+    auto ha = runtime.allocate(bytes, AllocationKind::host);
+    auto hb = runtime.allocate(bytes, AllocationKind::host);
+    auto hc = runtime.allocate(bytes, AllocationKind::host);
     argument(kernel, 0, a.data());
     argument(kernel, 1, b.data());
     argument(kernel, 2, c.data());
@@ -106,6 +107,64 @@ void vector_add(const Runtime& runtime, const Compiler& compiler) {
         {"ocloc_version", json::quote(compiler.version())}, {"flags", json::quote(build.flags)},
         {"compiler_log", json::quote(build.compiler_log)}, {"module_log", json::quote(log)}, {"timestamps", result}}) << '\n';
 }
+void xmx_probe(const Runtime& runtime, const Compiler& compiler) {
+    const auto& limits = runtime.device().compute;
+    const std::span subgroups(limits.subGroupSizes,
+        std::min(limits.numSubGroupSizes, uint32_t{ZE_SUBGROUPSIZE_COUNT}));
+    if (subgroups.empty() || *std::ranges::min_element(subgroups) != 16)
+        throw Unavailable("the XMX probe requires the SIMD16 matrix intrinsic ABI");
+    const auto source = read_file(fs::path(GEMM_SOURCE_DIR) / "kernels/xmx_probe.cl");
+    Build build;
+    compiler.build(source, "xmx_probe:fp16_fp32", "", Clock::now() + std::chrono::seconds(30), build);
+    std::string module_log;
+    auto module = runtime.module(build.binary, module_log);
+    auto kernel = create_kernel(module, "xmx_probe");
+    constexpr Shape shape{8, 16, 16};
+    constexpr size_t a_bytes = size_t{shape.n} * shape.m * sizeof(uint16_t);
+    constexpr size_t b_bytes = size_t{shape.m} * shape.p * sizeof(uint16_t);
+    constexpr size_t c_bytes = size_t{shape.n} * shape.p * sizeof(float);
+    const auto a = runtime.allocate(a_bytes), b = runtime.allocate(b_bytes), c = runtime.allocate(c_bytes);
+    const auto ha = runtime.allocate(a_bytes, AllocationKind::host);
+    const auto hb = runtime.allocate(b_bytes, AllocationKind::host);
+    const auto hc = runtime.allocate(c_bytes, AllocationKind::host);
+    argument(kernel, 0, a.data());
+    argument(kernel, 1, b.data());
+    argument(kernel, 2, c.data());
+    check(zeKernelSetGroupSize(kernel.get(), 16, 1, 1), "zeKernelSetGroupSize(xmx_probe)");
+    auto commands = runtime.list();
+    copy(commands, a, ha);
+    copy(commands, b, hb);
+    copy(commands, c, hc);
+    barrier(commands);
+    launch(commands, kernel, {1, 1, 1});
+    barrier(commands);
+    copy(commands, hc, c);
+    close(commands);
+
+    // These five exact FP16 encodings cover the signed-integer reference domain.
+    constexpr std::array<uint16_t, 5> half_bits{0xc000, 0xbc00, 0, 0x3c00, 0x4000};
+    auto encode = [&](const std::vector<float>& input, const Buffer& destination) {
+        std::ranges::transform(input, static_cast<uint16_t*>(destination.data()), [&](float x) {
+            return half_bits.at(static_cast<int>(x) + 2);
+        });
+    };
+    for (size_t i = 0; i < 3; ++i) {
+        const auto test = reference(shape, Pattern::exact, case_seed(20261209, Stage::validation, i));
+        encode(test.a, ha);
+        encode(test.b, hb);
+        auto* output = static_cast<float*>(hc.data());
+        std::fill_n(output, test.expected.size(), std::numeric_limits<float>::quiet_NaN());
+        runtime.submit(commands);
+        if (!verify(test, std::span<const float>(output, test.expected.size())).passed)
+            throw std::runtime_error("XMX FP16-to-FP32 capability probe failed verification");
+    }
+    std::cout << json::object({{"test", json::quote("xmx_probe")},
+        {"contract", json::quote("fp16_inputs_fp32_accumulation")}, {"status", json::quote("pass")},
+        {"shape_nmp", shape.json()}, {"verified_inputs", "3"}, {"cache_key", json::quote(build.key)},
+        {"ocloc_version", json::quote(compiler.version())}, {"compiler_log", json::quote(build.compiler_log)},
+        {"module_log", json::quote(module_log)}}) << '\n';
+}
+
 }
 
 int main(int argc, char** argv) {
@@ -122,12 +181,15 @@ int main(int argc, char** argv) {
         fs::path cache = GEMM_CACHE_DIR;
         fs::path results = "results/experiments.jsonl";
         fs::path load_plan, save_plan;
-        uint32_t tile = 16, unroll = 4;
+        uint32_t tile = 16, unroll = 4, grf = 0;
+        OperandSchedule schedule = OperandSchedule::pipeline;
         std::vector<Shape> shapes;
         bool help = command == "--help" || command == "help";
+        bool candidate_limit_given = false;
         for (int i = 2; i < argc; ++i) {
             const std::string_view option = argv[i];
             if (option == "--help") { help = true; continue; }
+            if (option == "--advanced-tiles") { settings.explore_advanced_tiles = true; continue; }
             if (option == "--explore-register-tiles") { settings.explore_register_tiles = true; continue; }
             if (option == "--skip-unavailable") { skip = true; continue; }
             if (option == "--no-timestamps") { settings.timestamps = false; continue; }
@@ -145,8 +207,16 @@ int main(int argc, char** argv) {
             else if (option == "--plan") load_plan = value;
             else if (option == "--save-plan") save_plan = value;
             else if (option == "--tile") tile = static_cast<uint32_t>(integer(value, 32));
+            else if (option == "--schedule") schedule = parse_schedule(value);
+            else if (option == "--memory") {
+                if (value != "device" && value != "shared") throw std::invalid_argument("memory must be device or shared");
+                settings.shared_allocations = value == "shared";
+            } else if (option == "--grf") grf = static_cast<uint32_t>(integer(value, 256));
             else if (option == "--unroll") unroll = static_cast<uint32_t>(integer(value, 4));
-            else if (option == "--max-candidates") settings.max_candidates = integer(value, 1000);
+            else if (option == "--max-candidates") {
+                settings.max_candidates = integer(value, 1000);
+                candidate_limit_given = true;
+            }
             else if (option == "--budget-seconds") settings.budget_seconds = static_cast<unsigned>(integer(value, 86400));
             else if (option == "--scratch-limit-bytes") settings.scratch_limit = integer(value, SIZE_MAX);
             else if (option == "--seed") settings.seed = integer(value, UINT64_MAX);
@@ -157,17 +227,22 @@ int main(int argc, char** argv) {
             else throw std::invalid_argument("unknown option " + std::string(option));
         }
         if (help) {
-            std::cout << "gemm probe|smoke|selftest|bench|tune\n"
+            std::cout << "gemm probe|smoke|xmx-probe|selftest|bench|tune\n"
                 "Device: --device HEX_ID --uuid HEX_UUID --ocloc PATH --target OCLOC_IP --cache DIR\n"
-                "Bench: (--shape N,M,P | --suite smoke|quick|research|opt-in) --algorithm naive|tiled|block_io|block_io_store|best\n"
+                "Bench: (--shape N,M,P | --suite smoke|quick|research|opt-in) --algorithm naive|tiled|block_io|block_io_store|block_advanced|split_k|best\n"
                 "       --tile 8|16|32 --unroll 1|4   or   bench --plan PATH\n"
-                "Tune:  (--shape N,M,P | --suite NAME) --max-candidates N --budget-seconds N --save-plan PATH --explore-register-tiles\n"
+                "       block_advanced: --schedule serial|prefetch|prefetch_two|pipeline --grf 0|128|256\n"
+                "Tune:  (--shape N,M,P | --suite NAME) --max-candidates N --budget-seconds N --save-plan PATH [--explore-register-tiles | --advanced-tiles]\n"
                 "       --seed UINT64 --warmups N --repeats N --results PATH --no-timestamps\n"
-                "       --gpu-limit-mib N --host-limit-mib N --scratch-limit-bytes N\n";
+                "       --gpu-limit-mib N --host-limit-mib N --scratch-limit-bytes N --memory device|shared\n";
             return 0;
         }
         if (command == "selftest") { selftest(); reference_selftest(); return 0; }
         const bool searching = command == "tune" || (command == "bench" && algorithm == "best");
+        if ((settings.explore_register_tiles || settings.explore_advanced_tiles) && !searching)
+            throw std::invalid_argument("an exploration grid requires tuning");
+        if (settings.explore_advanced_tiles && !candidate_limit_given)
+            settings.max_candidates = 150;
         std::optional<SavedPlan> saved;
         Candidate candidate;
         if (command == "bench" || command == "tune") {
@@ -185,9 +260,15 @@ int main(int argc, char** argv) {
                 else if (algorithm == "block_io" || algorithm == "block_io_store") {
                     const auto kernel = algorithm == "block_io" ? RegisterKernel::block_io : RegisterKernel::block_io_store;
                     candidate = Candidate::register_tile(kernel, 16, 4, tile, 8, 2, tile);
+                } else if (algorithm == "block_advanced") {
+                    candidate = Candidate::advanced_tile(4, tile, 8, 2, schedule, grf);
+                } else if (algorithm == "split_k") {
+                    candidate = Candidate::split_k(8, 2);
                 } else if (algorithm != "naive" && algorithm != "best")
                     throw std::invalid_argument("unknown algorithm " + algorithm);
             }
+            if (settings.explore_register_tiles && settings.explore_advanced_tiles)
+                throw std::invalid_argument("choose one exploration grid");
             if (shapes.empty()) throw std::invalid_argument("provide --shape or --suite");
             if (!save_plan.empty() && (!searching || shapes.size() != 1))
                 throw std::invalid_argument("--save-plan requires one shape and tuning");
@@ -195,7 +276,7 @@ int main(int argc, char** argv) {
                 throw std::invalid_argument("saved plan and experiment log must have different paths");
             if (!settings.repeats || !settings.max_candidates || !settings.budget_seconds)
                 throw std::invalid_argument("repeat count, candidate count, and search budget must be positive");
-        } else if (command != "probe" && command != "smoke") {
+        } else if (command != "probe" && command != "smoke" && command != "xmx-probe") {
             throw std::invalid_argument("unknown command " + std::string(command));
         }
         const auto device = select_device(device_id, uuid);
@@ -208,6 +289,10 @@ int main(int argc, char** argv) {
         const Compiler compiler(ocloc, cache, target, device.identity());
         if (command == "smoke") {
             vector_add(runtime, compiler);
+            return 0;
+        }
+        if (command == "xmx-probe") {
+            xmx_probe(runtime, compiler);
             return 0;
         }
         if (saved && (saved->device_identity != device.identity() ||

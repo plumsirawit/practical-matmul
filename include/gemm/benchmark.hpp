@@ -16,6 +16,8 @@ struct Settings {
     size_t scratch_limit = 0;
     bool timestamps = true;
     bool explore_register_tiles = false;
+    bool explore_advanced_tiles = false;
+    bool shared_allocations = false;
 };
 
 enum class Measurement { preliminary, ranking, final, interleaved_screen };
