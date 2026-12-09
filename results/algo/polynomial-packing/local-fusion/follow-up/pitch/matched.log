@@ -1,0 +1,16 @@
+2048,2016,2032 level-zero-naive pass 40067.3 us
+2048,2016,2032 level-zero-selected pass 4358.55 us
+2048,2016,2032 level-zero-previous pass 7839.37 us
+2048,2016,2032 level-zero-reference-2 pass 12887.7 us
+2048,2016,2032 level-zero-reference-3 pass 5473.55 us
+2048,2016,2032 level-zero-reference-4 pass 5484.6 us
+2048,2016,2032 onemkl pass 4456.25 us
+2048,2016,2032 onednn pass 4459.31 us
+2048,2016,2032 level-zero-naive pass 44363.2 us
+2048,2016,2032 level-zero-selected pass 4366.04 us
+2048,2016,2032 level-zero-previous pass 7938.58 us
+2048,2016,2032 level-zero-reference-2 pass 13832.4 us
+2048,2016,2032 level-zero-reference-3 pass 5496.36 us
+2048,2016,2032 level-zero-reference-4 pass 5518.94 us
+2048,2016,2032 onemkl pass 4469.74 us
+2048,2016,2032 onednn pass 4471.7 us

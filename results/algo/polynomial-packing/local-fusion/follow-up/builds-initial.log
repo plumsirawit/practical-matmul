@@ -1,0 +1,3 @@
+candidate_build 512,512,512 pass_middle2_local 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=256
+candidate_build 512,512,512 pass_middle2_local 16x2 unroll=16 k=16 per-item=8x2 pipeline grf=256
+candidate_build 512,512,512 strassen_grouped 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 failed: algebraic plan scratch requires 5505024 bytes, exceeding the plan memory budget

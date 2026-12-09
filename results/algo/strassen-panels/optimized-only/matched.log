@@ -1,0 +1,22 @@
+guard admit_mib=2450 available_mib=6432 deadline_epoch=1796836170 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+4096,4096,4096 level-zero-selected pass 39624.1 us
+4096,4096,4096 level-zero-previous pass 40816.4 us
+4096,4096,4096 level-zero-reference-2 pass 45932.9 us
+4096,4096,4096 level-zero-reference-3 pass 38174.1 us
+4096,4096,4096 level-zero-reference-4 pass 38246.8 us
+4096,4096,4096 level-zero-reference-5 pass 38028.7 us
+4096,4096,4096 level-zero-reference-6 pass 37950.7 us
+4096,4096,4096 onemkl pass 35842.3 us
+4096,4096,4096 onednn pass 35756.7 us
+guard min_available_mib=4065 exit=0
+guard admit_mib=2450 available_mib=5097 deadline_epoch=1796836170 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+4096,4096,4096 level-zero-selected pass 234060 us
+4096,4096,4096 level-zero-previous pass 168193 us
+4096,4096,4096 level-zero-reference-2 pass 80190.4 us
+4096,4096,4096 level-zero-reference-3 pass 36533.2 us
+4096,4096,4096 level-zero-reference-4 pass 37141.1 us
+4096,4096,4096 level-zero-reference-5 pass 36674.4 us
+4096,4096,4096 level-zero-reference-6 pass 37074.6 us
+4096,4096,4096 onemkl pass 35431.7 us
+4096,4096,4096 onednn pass 35212.6 us
+guard min_available_mib=3260 exit=0

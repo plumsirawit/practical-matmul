@@ -1,0 +1,32 @@
+guard admit_mib=1250 available_mib=6085 deadline_epoch=1796836170 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+tuning_preliminary 512,512,512 strassen_panel 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=367.431 us
+512,512,512 multi-1 367.431 us, ratio 1.00258
+tuning_preliminary 512,512,512 strassen_panel 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=359.663 us
+512,512,512 multi-2 359.663 us, ratio 0.965181
+tuning_preliminary 512,512,512 strassen_panel 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=328.446 us
+512,512,512 multi-4 328.446 us, ratio 0.899024
+tuning_preliminary 512,512,512 strassen_panel 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=369.718 us
+512,512,512 multi-8 369.718 us, ratio 1.01941
+tuning_preliminary 512,512,512 strassen_panel_batch 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=368.373 us
+512,512,512 batch-1 368.373 us, ratio 1.01398
+tuning_preliminary 512,512,512 strassen_panel_batch 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=356.564 us
+512,512,512 batch-2 356.564 us, ratio 0.955042
+tuning_preliminary 512,512,512 strassen_panel_batch 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=329.899 us
+512,512,512 batch-4 329.899 us, ratio 0.902545
+tuning_preliminary 512,512,512 strassen_panel_batch 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=347.475 us
+512,512,512 batch-8 347.475 us, ratio 1.05392
+tuning_preliminary 512,512,512 strassen_panel_batch 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=334.928 us
+512,512,512 batch-band4-64 334.928 us, ratio 0.922639
+tuning_preliminary 512,512,512 strassen_panel_batch 16x2 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=339.488 us
+512,512,512 batch-group2-64 339.488 us, ratio 0.923619
+tuning_preliminary 512,512,512 strassen_panel_batch 16x1 unroll=16 k=16 per-item=8x2 prefetch grf=0 median=339.297 us
+512,512,512 batch-prefetch-64 339.297 us, ratio 0.907755
+tuning_preliminary 512,512,512 strassen_panel 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=332.85 us
+512,512,512 multi-band4-64 332.85 us, ratio 0.908614
+tuning_preliminary 512,512,512 strassen_panel 16x2 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=328.89 us
+512,512,512 multi-group2-64 328.89 us, ratio 0.906563
+tuning_preliminary 512,512,512 strassen_panel 16x1 unroll=16 k=16 per-item=8x2 prefetch grf=0 median=332.203 us
+512,512,512 multi-prefetch-64 332.203 us, ratio 0.912382
+best 0.899024 {"algorithm":"strassen_panel","leaf":{"algorithm":"block_advanced","group_x":16,"group_y":1,"tile":16,"unroll":16,"rows_per_item":8,"cols_per_item":2,"operand_schedule":"pipeline","requested_grf":0},"products_per_batch":7,"panel_rows":64}
+best-bounded 0.899024 {"algorithm":"strassen_panel","leaf":{"algorithm":"block_advanced","group_x":16,"group_y":1,"tile":16,"unroll":16,"rows_per_item":8,"cols_per_item":2,"operand_schedule":"pipeline","requested_grf":0},"products_per_batch":7,"panel_rows":64}
+guard min_available_mib=5876 exit=0

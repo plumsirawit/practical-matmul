@@ -1,0 +1,7 @@
+guard admit_mib=1 available_mib=4226 deadline_epoch=1796834973 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+guard stopping for deadline
+guard min_available_mib=4166 exit=-15
+deadline test exit 75
+guard admit_mib=999999 available_mib=4158 deadline_epoch=1796835003 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+guard refused admission
+memory admission test exit 75

@@ -12,7 +12,9 @@ enum class RegisterKernel : uint32_t { none, blocked, subgroup, block_io, block_
 enum class OperandSchedule : uint32_t { serial, prefetch, prefetch_two, pipeline };
 enum class PlanKind : uint32_t { classical, strassen, strassen_batched, strassen_grouped, winograd,
                                  strassen_fused, strassen_local, strassen_vector, strassen_hybrid,
-                                 strassen_local_packed, pass_middle2, pass_middle4, split_coeff2, split_coeff4 };
+                                 strassen_local_packed, pass_middle2, pass_middle4, split_coeff2, split_coeff4,
+                                 pass_middle2_local, split_coeff2_local, strassen_panel, strassen_panel_batch,
+                                 strassen_panel_grid, winograd_panel_batch, strassen_panel_block_io };
 std::string_view name(OperandSchedule schedule);
 std::optional<PlanKind> algebraic_plan(std::string_view name);
 OperandSchedule parse_schedule(std::string_view value);
@@ -27,6 +29,9 @@ struct Candidate {
     uint32_t grf = 0;
     PlanKind kind = PlanKind::classical;
     uint32_t row_group = 0;
+    uint32_t panel_rows = 0;
+    uint32_t panel_cols = 0;
+    uint32_t plane_pad_lines = 0;
     bool operator==(const Candidate&) const = default;
     std::string_view algorithm() const;
     std::string json() const;
@@ -41,6 +46,12 @@ struct Candidate {
     bool hybrid_input() const { return kind == PlanKind::strassen_hybrid || kind == PlanKind::strassen_local_packed; }
     bool combined_products() const { return fused_input() || hybrid_input(); }
     bool local_output() const { return kind == PlanKind::strassen_local || kind == PlanKind::strassen_local_packed; }
+    bool local_coefficients() const { return kind == PlanKind::pass_middle2_local || kind == PlanKind::split_coeff2_local; }
+    bool product_panels() const {
+        return kind == PlanKind::strassen_panel || kind == PlanKind::strassen_panel_batch ||
+               kind == PlanKind::strassen_panel_grid || kind == PlanKind::winograd_panel_batch ||
+               kind == PlanKind::strassen_panel_block_io;
+    }
     bool uses_block_io() const {
         return registers == RegisterKernel::block_io || registers == RegisterKernel::block_io_store ||
                registers == RegisterKernel::block_advanced;
@@ -119,6 +130,9 @@ private:
     void add_coefficient_plan(const Compiler& compiler, Shape full, Shape leaf, Candidate candidate, Deadline deadline,
                               BuildMetrics& metrics, const std::string& entry, ze_group_count_t groups,
                               Kernel first_product);
+    void add_product_panels(const Compiler& compiler, Shape full, Shape panel, Candidate candidate, Deadline deadline,
+                            BuildMetrics& metrics, const std::string& entry, ze_group_count_t groups,
+                            Kernel first_product);
     void load_transforms(const Compiler& compiler, std::string_view source, std::string_view specialization,
                          std::string_view flags, Candidate candidate, Deadline deadline, BuildMetrics& metrics);
 

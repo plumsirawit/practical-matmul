@@ -1,0 +1,6 @@
+guard admit_mib=2450 available_mib=5930 deadline_epoch=1796836170 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+candidate_build 4096,4096,4096 strassen_grouped 16x8 unroll=16 k=16 per-item=16x1 pipeline grf=0
+candidate_build 4096,4096,4096 strassen_panel_batch 16x8 unroll=16 k=16 per-item=16x1 pipeline grf=0
+candidate_build 4096,4096,4096 strassen_panel_batch 16x8 unroll=16 k=16 per-item=16x1 pipeline grf=0
+candidate_build 4096,4096,4096 strassen_panel_grid 16x8 unroll=16 k=16 per-item=16x1 pipeline grf=0
+guard min_available_mib=5660 exit=0

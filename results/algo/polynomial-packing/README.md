@@ -99,3 +99,5 @@ ONEAPI_DEVICE_SELECTOR=level_zero:gpu MKL_VERBOSE=0 ONEDNN_VERBOSE=0 timeout -k 
 ```
 
 The final command reproduces the FP32 acceptance failure and returns exit code 1.
+
+The [local-fusion follow-up](local-fusion/README.md) measures both two-point plans without global scratch and compares subgroup scheduling, register allocation, row-band traversal, and nearby pitches.

@@ -1,0 +1,24 @@
+candidate_build 512,512,512 block_advanced 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128
+candidate_build 512,512,512 split_coeff2_local 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=0
+candidate_build 512,512,512 split_coeff2_local 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=0
+candidate_build 512,512,512 split_coeff2_local 16x2 unroll=16 k=16 per-item=8x2 pipeline grf=0
+candidate_build 512,512,512 pass_middle2_local 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=0
+candidate_build 512,512,512 pass_middle2_local 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=0
+candidate_build 512,512,512 pass_middle2_local 16x2 unroll=16 k=16 per-item=8x2 pipeline grf=0
+Level Zero cache 0 bytes 8388608 flags 0
+candidate_build 1024,1024,1024 block_advanced 16x2 unroll=32 k=32 per-item=16x1 prefetch grf=0
+candidate_build 1024,1024,1024 split_coeff2_local 16x4 unroll=32 k=32 per-item=16x1 serial grf=0
+candidate_build 1024,1024,1024 split_coeff2_local 16x4 unroll=32 k=32 per-item=16x1 serial grf=0
+candidate_build 1024,1024,1024 split_coeff2_local 16x2 unroll=16 k=16 per-item=8x2 pipeline grf=0
+candidate_build 1024,1024,1024 pass_middle2_local 16x4 unroll=32 k=32 per-item=16x1 serial grf=0
+candidate_build 1024,1024,1024 pass_middle2_local 16x4 unroll=32 k=32 per-item=16x1 serial grf=0
+candidate_build 1024,1024,1024 pass_middle2_local 16x2 unroll=16 k=16 per-item=8x2 pipeline grf=0
+Level Zero cache 0 bytes 8388608 flags 0
+candidate_build 2048,2048,2048 block_advanced 16x8 unroll=16 k=16 per-item=16x1 pipeline grf=0
+candidate_build 2048,2048,2048 split_coeff2_local 16x4 unroll=32 k=32 per-item=16x1 prefetch grf=0
+candidate_build 2048,2048,2048 split_coeff2_local 16x4 unroll=32 k=32 per-item=16x1 prefetch grf=0
+candidate_build 2048,2048,2048 split_coeff2_local 16x2 unroll=16 k=16 per-item=8x2 pipeline grf=0
+candidate_build 2048,2048,2048 pass_middle2_local 16x4 unroll=32 k=32 per-item=16x1 prefetch grf=0
+candidate_build 2048,2048,2048 pass_middle2_local 16x4 unroll=32 k=32 per-item=16x1 prefetch grf=0
+candidate_build 2048,2048,2048 pass_middle2_local 16x2 unroll=16 k=16 per-item=8x2 pipeline grf=0
+Level Zero cache 0 bytes 8388608 flags 0

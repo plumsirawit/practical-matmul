@@ -1,0 +1,21 @@
+guard admit_mib=1080 available_mib=6577 deadline_epoch=1796836170 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+[0/2] Re-checking globbed directories...
+[1/2] Re-running CMake...
+-- Configuring done (0.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/sirawit/Documents/practical-matmul/build-baselines
+[0/4] Re-checking globbed directories...
+[1/16] Building CXX object CMakeFiles/gemm_core.dir/src/common.cpp.o
+[2/16] Building CXX object CMakeFiles/gemm_core.dir/src/compiler.cpp.o
+[3/16] Building CXX object CMakeFiles/gemm_core.dir/src/runtime.cpp.o
+[4/16] Building CXX object CMakeFiles/gemm_core.dir/src/reference.cpp.o
+[5/16] Building CXX object CMakeFiles/gemm_core.dir/src/optimizer.cpp.o
+[6/16] Building CXX object CMakeFiles/gemm_core.dir/src/plan.cpp.o
+[7/16] Building CXX object CMakeFiles/gemm_core.dir/src/benchmark.cpp.o
+[8/16] Building CXX object CMakeFiles/gemm_core.dir/src/autoresearch.cpp.o
+[9/16] Linking CXX static library libgemm_core.a
+[10/16] Building CXX object CMakeFiles/gemm.dir/src/main.cpp.o
+[11/16] Linking CXX executable gemm
+[12/16] Building CXX object baselines/CMakeFiles/gemm-compare.dir/compare.cpp.o
+[13/16] Linking CXX executable baselines/gemm-compare
+guard min_available_mib=6220 exit=0

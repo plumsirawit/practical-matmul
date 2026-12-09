@@ -1,0 +1,5 @@
+guard admit_mib=625 available_mib=6476 deadline_epoch=1796836170 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+128,128,128 level-zero-selected pass 14.9965 us
+128,128,128 onemkl pass 18.4885 us
+128,128,128 onednn pass 15.4215 us
+guard min_available_mib=6434 exit=0

@@ -1,0 +1,25 @@
+guard admit_mib=1400 available_mib=5143 deadline_epoch=1796836170 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+tuning_preliminary 1024,1024,1024 strassen_grouped 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=1259.64 us
+1024,1024,1024 grouped-phase 1259.64 us, ratio 0.994604
+tuning_preliminary 1024,1024,1024 strassen_panel_batch 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=743.331 us
+1024,1024,1024 strassen-pad0 743.331 us, ratio 0.937956
+tuning_preliminary 1024,1024,1024 strassen_panel_batch 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=1205.13 us
+1024,1024,1024 strassen-pad1 1205.13 us, ratio 0.983956
+tuning_preliminary 1024,1024,1024 strassen_panel_batch 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=1101.04 us
+1024,1024,1024 strassen-pad4 1101.04 us, ratio 1.03183
+tuning_preliminary 1024,1024,1024 strassen_panel_batch 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=987.067 us
+1024,1024,1024 strassen-pad16 987.067 us, ratio 0.952916
+tuning_preliminary 1024,1024,1024 strassen_panel_batch 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=1089.07 us
+1024,1024,1024 strassen-pad64 1089.07 us, ratio 1.0727
+best-padded 0.952916 {"algorithm":"strassen_panel_batch","leaf":{"algorithm":"block_advanced","group_x":16,"group_y":4,"tile":16,"unroll":16,"rows_per_item":16,"cols_per_item":1,"operand_schedule":"pipeline","requested_grf":128},"products_per_batch":7,"panel_rows":128,"plane_pad_lines":16}
+tuning_preliminary 1024,1024,1024 winograd_panel_batch 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=939.139 us
+1024,1024,1024 winograd-padded 939.139 us, ratio 0.949783
+tuning_preliminary 1024,1024,1024 winograd_panel_batch 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=1016.1 us
+1024,1024,1024 winograd 1016.1 us, ratio 0.953561
+best-winograd 0.949783 {"algorithm":"winograd_panel_batch","leaf":{"algorithm":"block_advanced","group_x":16,"group_y":4,"tile":16,"unroll":16,"rows_per_item":16,"cols_per_item":1,"operand_schedule":"pipeline","requested_grf":128},"products_per_batch":7,"panel_rows":128,"plane_pad_lines":16}
+tuning_preliminary 1024,1024,1024 strassen_panel_block_io 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=1026.3 us
+1024,1024,1024 block-io-padded 1026.3 us, ratio 0.966959
+tuning_preliminary 1024,1024,1024 strassen_panel_block_io 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=1135.4 us
+1024,1024,1024 block-io 1135.4 us, ratio 0.969578
+best-block-io 0.966959 {"algorithm":"strassen_panel_block_io","leaf":{"algorithm":"block_advanced","group_x":16,"group_y":4,"tile":16,"unroll":16,"rows_per_item":16,"cols_per_item":1,"operand_schedule":"pipeline","requested_grf":128},"products_per_batch":7,"panel_rows":128,"plane_pad_lines":16}
+guard min_available_mib=4993 exit=0

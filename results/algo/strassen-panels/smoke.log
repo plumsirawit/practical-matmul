@@ -1,0 +1,14 @@
+guard admit_mib=450 available_mib=6258 deadline_epoch=1796836170 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+Test project /home/sirawit/Documents/practical-matmul/build
+    Start 33: gpu-strassen_panel
+1/2 Test #33: gpu-strassen_panel ...............   Passed    0.70 sec
+    Start 34: gpu-strassen_panel_batch
+2/2 Test #34: gpu-strassen_panel_batch .........   Passed    0.50 sec
+
+100% tests passed out of 2
+
+Label Time Summary:
+gpu    =   1.19 sec*proc (2 tests)
+
+Total Test time (real) =   1.20 sec
+guard min_available_mib=5946 exit=0

@@ -1,0 +1,24 @@
+guard admit_mib=1300 available_mib=6278 deadline_epoch=1796836170 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+tuning_preliminary 1024,1024,1024 strassen_grouped 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=821.634 us
+1024,1024,1024 grouped-phase 821.634 us, ratio 1.01
+tuning_preliminary 1024,1024,1024 strassen_panel 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=741.847 us
+1024,1024,1024 row-phase 741.847 us, ratio 0.91675
+tuning_preliminary 1024,1024,1024 strassen_panel_grid 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=831.348 us
+1024,1024,1024 grid-col1 831.348 us, ratio 0.972882
+tuning_preliminary 1024,1024,1024 strassen_panel_grid 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=1199.12 us
+1024,1024,1024 grid-col2 1199.12 us, ratio 0.995084
+tuning_preliminary 1024,1024,1024 strassen_panel_grid 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=911.906 us
+1024,1024,1024 grid-col4 911.906 us, ratio 0.939175
+tuning_preliminary 1024,1024,1024 strassen_panel_grid 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=905.542 us
+1024,1024,1024 grid-col8 905.542 us, ratio 1.06305
+tuning_preliminary 1024,1024,1024 strassen_panel_grid 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=1459.27 us
+1024,1024,1024 grid-col16 1459.27 us, ratio 1.3656
+tuning_preliminary 1024,1024,1024 strassen_panel_grid 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=1076.75 us
+1024,1024,1024 grid-taller 1076.75 us, ratio 1.01473
+tuning_preliminary 1024,1024,1024 strassen_panel_grid 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=963.37 us
+1024,1024,1024 grid-shorter 963.37 us, ratio 1.06866
+tuning_preliminary 1024,1024,1024 strassen_panel_grid 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=916.828 us
+1024,1024,1024 grid-band 916.828 us, ratio 0.955636
+best-grid 0.939175 {"algorithm":"strassen_panel_grid","leaf":{"algorithm":"block_advanced","group_x":16,"group_y":4,"tile":16,"unroll":16,"rows_per_item":16,"cols_per_item":1,"operand_schedule":"pipeline","requested_grf":128},"products_per_batch":7,"panel_rows":128,"panel_cols":128}
+best-grid-bounded 0.939175 {"algorithm":"strassen_panel_grid","leaf":{"algorithm":"block_advanced","group_x":16,"group_y":4,"tile":16,"unroll":16,"rows_per_item":16,"cols_per_item":1,"operand_schedule":"pipeline","requested_grf":128},"products_per_batch":7,"panel_rows":128,"panel_cols":128}
+guard min_available_mib=6125 exit=0

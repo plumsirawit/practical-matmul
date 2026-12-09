@@ -118,6 +118,32 @@ if(BUILD_TESTING)
             --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
         set_tests_properties(gpu-${plan} PROPERTIES LABELS gpu SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 45)
     endforeach()
+    add_test(NAME gpu-pass_middle2_local COMMAND gemm bench --algorithm pass_middle2_local
+        --geometry 2,8,2 --tile 32 --schedule pipeline --shape 35,96,48 --shape 17,32,16
+        --repeats 10 --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+    add_test(NAME gpu-split_coeff2_local COMMAND gemm bench --algorithm split_coeff2_local
+        --geometry 2,4,1 --tile 16 --schedule prefetch --row-group 4 --shape 35,64,48 --shape 67,96,80
+        --repeats 10 --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+    add_test(NAME gpu-strassen-grouped-order COMMAND gemm bench --algorithm strassen_grouped
+        --geometry 3,4,1 --tile 16 --row-group 4 --shape 130,130,130
+        --repeats 10 --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+    foreach(plan IN ITEMS strassen_panel strassen_panel_batch winograd_panel_batch)
+        add_test(NAME gpu-${plan} COMMAND gemm bench --algorithm ${plan}
+            --shape 130,70,82 --shape 160,64,96 --panel-rows 13 --geometry 2,8,2 --tile 16
+            --row-group 4 --plane-pad-lines 1 --repeats 10
+            --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+        set_tests_properties(gpu-${plan} PROPERTIES LABELS gpu SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 45)
+    endforeach()
+    add_test(NAME gpu-strassen-panel-grid COMMAND gemm bench --algorithm strassen_panel_grid
+        --shape 130,96,158 --shape 160,64,192 --panel-rows 21 --panel-cols 33 --geometry 2,8,2 --tile 16
+        --row-group 4 --repeats 10 --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+    add_test(NAME gpu-strassen-panel-block-io COMMAND gemm bench --algorithm strassen_panel_block_io
+        --shape 130,64,96 --shape 160,96,64 --panel-rows 21 --geometry 2,8,2 --tile 16
+        --plane-pad-lines 4 --repeats 10 --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+    set_tests_properties(gpu-strassen-panel-grid gpu-strassen-panel-block-io
+        PROPERTIES LABELS gpu SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 45)
+    set_tests_properties(gpu-pass_middle2_local gpu-split_coeff2_local gpu-strassen-grouped-order
+        PROPERTIES LABELS gpu SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 45)
     add_test(NAME gpu-autoresearch COMMAND gemm tune --adaptive --shape 64,64,64
         --max-candidates 12 --budget-seconds 25 --repeats 10 --validation-seed 6381
         --save-plan "${CMAKE_CURRENT_BINARY_DIR}/ctest-adaptive.plan"

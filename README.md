@@ -78,6 +78,10 @@ The follow-up benchmarks grouped scheduling, vectorized transforms, the Winograd
 
 `bench --algorithm pass_middle2` and `pass_middle4` lower a finite selected-coefficient construction from Pass to ordinary FP32 GEMM leaves. The matched `split_coeff2` and `split_coeff4` plans use the same leaves with direct reduction slices. [Derivation, finite size accounting, and GPU results](results/algo/polynomial-packing/README.md)
 
+`pass_middle2_local` and `split_coeff2_local` assign the two products to sibling subgroups and combine their results in shared local memory in one raw Level Zero dispatch. The experiment compares register allocation, row-band traversal, and the effect of removing global scratch. [Fusion and locality results](results/algo/polynomial-packing/local-fusion/README.md)
+
+The panel Strassen and Winograd plans still use seven half-order products. The panel search varies operand lifetime, launch grouping, padding between packed planes, and transform I/O. [Panel schedules, resource guard, and matched results](results/algo/strassen-panels/README.md)
+
 ## Milestone 6 autoresearch pilot
 
 `tune --adaptive` searches trusted classical configurations using measured feedback. A follow-up can submit a bounded `--recipe-file`, and `--feedback` exports tuning observations for the proposer. The evaluator checks finalists against independent FP32 references before saving replayable plans. [Pilot results, recipe format, and replay](results/milestone-6/README.md)

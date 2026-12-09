@@ -1,0 +1,3 @@
+validation 512,512,512 split_coeff2_local 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=0 median=181.688 us
+validation 512,512,512 pass_middle2_local 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=256 failed: incorrect coefficient_imbalance output at flat index 0
+Polynomial stress exit code 1

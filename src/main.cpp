@@ -183,6 +183,7 @@ int main(int argc, char** argv) {
         fs::path results = "results/experiments.jsonl";
         fs::path load_plan, save_plan, leaf_plan, incumbent_plan, recipe_file;
         uint32_t tile = 16, unroll = 4, grf = 0, row_group = 0;
+        std::optional<uint32_t> panel_rows, panel_cols, plane_pad_lines;
         std::optional<Shape> geometry;
         OperandSchedule schedule = OperandSchedule::pipeline;
         std::vector<Shape> shapes;
@@ -216,6 +217,9 @@ int main(int argc, char** argv) {
             else if (option == "--recipe-file") recipe_file = value;
             else if (option == "--feedback") settings.feedback = value;
             else if (option == "--row-group") row_group = static_cast<uint32_t>(integer(value, 16));
+            else if (option == "--panel-rows") panel_rows = static_cast<uint32_t>(integer(value, UINT32_MAX));
+            else if (option == "--panel-cols") panel_cols = static_cast<uint32_t>(integer(value, UINT32_MAX));
+            else if (option == "--plane-pad-lines") plane_pad_lines = static_cast<uint32_t>(integer(value, UINT32_MAX));
             else if (option == "--tile") tile = static_cast<uint32_t>(integer(value, 32));
             else if (option == "--geometry") geometry = Shape::parse(value);
             else if (option == "--stress-quadrant") {
@@ -258,7 +262,11 @@ int main(int argc, char** argv) {
                 "       [--adaptive] [--recipe-file PATH] [--incumbent PATH] [--feedback PATH] [--validation-seed UINT64]\n"
                 "       Algebraic plans: strassen|strassen_batched|strassen_grouped|strassen_vector|winograd\n"
                 "                        strassen_fused|strassen_local|strassen_hybrid|strassen_local_packed\n"
-                "                        pass_middle2|pass_middle4|split_coeff2|split_coeff4\n"
+                "                        strassen_panel|strassen_panel_batch|strassen_panel_block_io [--panel-rows N]\n"
+                "                        strassen_panel_grid [--panel-rows N] [--panel-cols P]\n"
+                "                        winograd_panel_batch [--panel-rows N]\n"
+                "       Panel algorithms: --plane-pad-lines N adds 64-byte units between product planes\n"
+                "                        pass_middle2|pass_middle4|split_coeff2|split_coeff4|pass_middle2_local|split_coeff2_local\n"
                 "       [--leaf-plan PATH] [--save-plan PATH] [--stress-quadrant 11|12|21|22 | --stress-packing]\n"
                 "       --seed UINT64 --warmups N --repeats N --results PATH --no-timestamps\n"
                 "       --gpu-limit-mib N --host-limit-mib N --scratch-limit-bytes N --memory device|shared\n";
@@ -312,7 +320,9 @@ int main(int argc, char** argv) {
                         if (target.empty()) target = leaf->target;
                     } else {
                         candidate.kind = *kind;
-                        candidate = candidate.combined_products() ? advanced(1) : Candidate::tiled(tile, unroll);
+                        candidate = candidate.combined_products() || candidate.local_coefficients() ||
+                            candidate.product_panels() || geometry || row_group
+                            ? advanced(1) : Candidate::tiled(tile, unroll);
                     }
                     candidate.kind = *kind;
                 } else if (algorithm != "naive" && algorithm != "best")
@@ -321,8 +331,24 @@ int main(int argc, char** argv) {
             if (settings.explore_register_tiles && settings.explore_advanced_tiles)
                 throw std::invalid_argument("choose one exploration grid");
             if (shapes.empty()) throw std::invalid_argument("provide --shape or --suite");
-            if (row_group && (command != "bench" || saved || algorithm != "block_advanced"))
-                throw std::invalid_argument("--row-group applies to a new block_advanced benchmark");
+            if (panel_rows) {
+                if (command != "bench" || saved || !candidate.product_panels())
+                    throw std::invalid_argument("--panel-rows applies to a new panel algorithm benchmark");
+                candidate.panel_rows = *panel_rows;
+            }
+            if (panel_cols) {
+                if (command != "bench" || saved || candidate.kind != PlanKind::strassen_panel_grid)
+                    throw std::invalid_argument("--panel-cols applies to a new grid Strassen benchmark");
+                candidate.panel_cols = *panel_cols;
+            }
+            if (plane_pad_lines) {
+                if (command != "bench" || saved || !candidate.product_panels())
+                    throw std::invalid_argument("--plane-pad-lines applies to a new panel algorithm benchmark");
+                candidate.plane_pad_lines = *plane_pad_lines;
+            }
+            if (row_group && (command != "bench" || saved || leaf ||
+                (algorithm != "block_advanced" && (!candidate.decomposed() || candidate.combined_products()))))
+                throw std::invalid_argument("--row-group applies to a new advanced benchmark with a 2D product grid");
             if (!incumbent_plan.empty()) {
                 research.incumbent = SavedPlan::load(incumbent_plan);
                 if (shapes.size() != 1 || shapes.front() != research.incumbent->shape ||
@@ -331,8 +357,8 @@ int main(int argc, char** argv) {
                 if (target.empty()) target = research.incumbent->target;
             }
             if (geometry && (saved || leaf ||
-                (algorithm != "block_advanced" && !candidate.combined_products())))
-                throw std::invalid_argument("--geometry applies to a new block_advanced or combined-product plan");
+                (algorithm != "block_advanced" && !candidate.decomposed())))
+                throw std::invalid_argument("--geometry applies to a new block_advanced or algebraic plan");
             if (!leaf_plan.empty() && !leaf)
                 throw std::invalid_argument("--leaf-plan requires an explicit algebraic benchmark");
             if (candidate.decomposed()) {

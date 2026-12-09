@@ -1,0 +1,30 @@
+classical quadrant 11
+guard admit_mib=1400 available_mib=5393 deadline_epoch=1796836170 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 1024,1024,1024 block_advanced 16x2 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=1134.32 us
+guard min_available_mib=5244 exit=0
+stress exit code 0
+classical quadrant 21
+guard admit_mib=1400 available_mib=5376 deadline_epoch=1796836170 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 1024,1024,1024 block_advanced 16x2 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=1308.58 us
+guard min_available_mib=5326 exit=0
+stress exit code 0
+strassen quadrant 11
+guard admit_mib=1400 available_mib=5415 deadline_epoch=1796836170 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 1024,1024,1024 strassen_panel_batch 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 failed: incorrect disjoint_quadrant_support output at flat index 1
+guard min_available_mib=5259 exit=1
+stress exit code 1
+strassen quadrant 21
+guard admit_mib=1400 available_mib=5382 deadline_epoch=1796836170 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 1024,1024,1024 strassen_panel_batch 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=1277.03 us
+guard min_available_mib=5330 exit=0
+stress exit code 0
+winograd quadrant 11
+guard admit_mib=1400 available_mib=5424 deadline_epoch=1796836170 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 1024,1024,1024 winograd_panel_batch 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=1262.12 us
+guard min_available_mib=5309 exit=0
+stress exit code 0
+winograd quadrant 21
+guard admit_mib=1400 available_mib=5367 deadline_epoch=1796836170 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 1024,1024,1024 winograd_panel_batch 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 failed: incorrect disjoint_quadrant_support_21 output at flat index 524291
+guard min_available_mib=5305 exit=1
+stress exit code 1

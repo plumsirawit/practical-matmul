@@ -21,7 +21,14 @@ constexpr std::array algorithms{
     std::pair{PlanKind::pass_middle2, std::string_view("pass_middle2")},
     std::pair{PlanKind::pass_middle4, std::string_view("pass_middle4")},
     std::pair{PlanKind::split_coeff2, std::string_view("split_coeff2")},
-    std::pair{PlanKind::split_coeff4, std::string_view("split_coeff4")}
+    std::pair{PlanKind::split_coeff4, std::string_view("split_coeff4")},
+    std::pair{PlanKind::pass_middle2_local, std::string_view("pass_middle2_local")},
+    std::pair{PlanKind::split_coeff2_local, std::string_view("split_coeff2_local")},
+    std::pair{PlanKind::strassen_panel, std::string_view("strassen_panel")},
+    std::pair{PlanKind::strassen_panel_batch, std::string_view("strassen_panel_batch")},
+    std::pair{PlanKind::strassen_panel_grid, std::string_view("strassen_panel_grid")},
+    std::pair{PlanKind::winograd_panel_batch, std::string_view("winograd_panel_batch")},
+    std::pair{PlanKind::strassen_panel_block_io, std::string_view("strassen_panel_block_io")}
 };
 
 size_t block_stride(uint32_t rows, uint32_t columns) {
@@ -34,6 +41,17 @@ struct BlockStrides {
           c(block_stride(half.n, half.p)) {}
     size_t a, b, c;
 };
+
+BlockStrides panel_strides(Shape full, Shape panel, Candidate candidate) {
+    BlockStrides stride(panel);
+    if (candidate.kind == PlanKind::strassen_panel_grid)
+        stride.a = block_stride(ceil_div(full.n / 2, panel.n) * panel.n, panel.m);
+    const size_t padding = multiply(candidate.plane_pad_lines, 64 / sizeof(float));
+    stride.a = add(stride.a, padding);
+    stride.b = add(stride.b, padding);
+    stride.c = add(stride.c, padding);
+    return stride;
+}
 
 std::string lower_pair(std::string_view name, const std::array<std::array<int, 4>, 7>& coefficients) {
     std::string source = "__constant uchar4 " + std::string(name) + "[7] = {\n";
@@ -95,6 +113,19 @@ std::string_view Candidate::algorithm() const {
 
 std::string Candidate::json() const {
     using std::to_string;
+    if (product_panels()) {
+        auto description = json::object({{"algorithm", json::quote(algorithm())}, {"leaf", leaf().json()},
+            {"products_per_batch", to_string(products_per_batch())}, {"panel_rows", to_string(panel_rows)}});
+        if (kind == PlanKind::strassen_panel_grid) {
+            description.pop_back();
+            description += ",\"panel_cols\":" + to_string(panel_cols) + "}";
+        }
+        if (plane_pad_lines) {
+            description.pop_back();
+            description += ",\"plane_pad_lines\":" + to_string(plane_pad_lines) + "}";
+        }
+        return description;
+    }
     if (decomposed())
         return json::object({{"algorithm", json::quote(algorithm())}, {"leaf", leaf().json()},
             {"products_per_batch", to_string(products_per_batch())}});
@@ -121,6 +152,9 @@ Shape Candidate::subproblem(Shape shape) const {
     if (!decomposed()) return shape;
     if (!shape.n || !shape.m || !shape.p) throw std::invalid_argument("matrix dimensions must be positive");
     if (const auto points = coefficient_points()) {
+        if (local_coefficients() &&
+            (shape.m % 32 || shape.p % 16 || shape.m > (1U << 22) - 15))
+            throw std::invalid_argument("local split requires M divisible by 32, P divisible by 16, and a supported full row pitch");
         const auto k = ceil_div(shape.m, points);
         // For the exact small-integer test, a signed sum has magnitude <= 2*points.
         const uint64_t worst = uint64_t{4} * points * points * points * k;
@@ -128,7 +162,17 @@ Shape Candidate::subproblem(Shape shape) const {
             throw std::invalid_argument("reduction is too long for the exact FP32 coefficient reference");
         return {shape.n, k, shape.p};
     }
-    if (kind != PlanKind::winograd) {
+    if (product_panels()) {
+        if (shape.n % 2 || shape.m % 2 || shape.p % 2)
+            throw std::invalid_argument("panel algorithms require even N, M and P");
+        if (panel_rows > shape.n / 2)
+            throw std::invalid_argument("panel rows must fit within one output quadrant");
+        if (kind == PlanKind::strassen_panel_grid && (panel_cols > shape.p / 2 || shape.m % 32))
+            throw std::invalid_argument("grid panels must fit within one output quadrant and require M divisible by 32");
+        if (kind == PlanKind::strassen_panel_block_io &&
+            (shape.m % 32 || shape.p % 32 || std::max(shape.m, shape.p) > (1U << 22) - 15))
+            throw std::invalid_argument("2D block transforms require M and P divisible by 32 and supported row pitches");
+    } else if (kind != PlanKind::winograd) {
         if (combined_products()) {
             if (shape.n % 2 || shape.m % 8 || shape.p % 8)
                 throw std::invalid_argument("fused Strassen requires N divisible by 2 and M and P divisible by 8");
@@ -138,14 +182,15 @@ Shape Candidate::subproblem(Shape shape) const {
     }
     const Shape half{ceil_div(shape.n, 2), ceil_div(shape.m, 2), ceil_div(shape.p, 2)};
     // Bound all exact integer intermediates for inputs in [-2,2].
-    const auto bound = kind == PlanKind::winograd ? 256U : 64U;
+    const auto bound = kind == PlanKind::winograd || kind == PlanKind::winograd_panel_batch ? 256U : 64U;
     if (uint64_t{bound} * half.m > (uint64_t{1} << 24))
         throw std::invalid_argument("reduction is too long for the exact FP32 algebraic reference");
-    return half;
+    return {product_panels() && panel_rows ? panel_rows : half.n, half.m,
+            kind == PlanKind::strassen_panel_grid && panel_cols ? panel_cols : half.p};
 }
 
 uint32_t Candidate::coefficient_points() const {
-    if (kind == PlanKind::pass_middle2 || kind == PlanKind::split_coeff2) return 2;
+    if (local_coefficients() || kind == PlanKind::pass_middle2 || kind == PlanKind::split_coeff2) return 2;
     if (kind == PlanKind::pass_middle4 || kind == PlanKind::split_coeff4) return 4;
     return 0;
 }
@@ -153,6 +198,9 @@ uint32_t Candidate::coefficient_points() const {
 Candidate Candidate::leaf() const {
     auto result = *this;
     result.kind = PlanKind::classical;
+    result.panel_rows = 0;
+    result.panel_cols = 0;
+    result.plane_pad_lines = 0;
     return result;
 }
 
@@ -163,6 +211,8 @@ size_t Candidate::products_per_batch() const {
     case PlanKind::pass_middle2:
     case PlanKind::pass_middle4:
     case PlanKind::split_coeff2:
+    case PlanKind::pass_middle2_local:
+    case PlanKind::split_coeff2_local:
     case PlanKind::split_coeff4: return coefficient_points();
     case PlanKind::strassen:
     case PlanKind::strassen_grouped:
@@ -170,6 +220,11 @@ size_t Candidate::products_per_batch() const {
     case PlanKind::strassen_vector:
     case PlanKind::strassen_hybrid:
     case PlanKind::strassen_local_packed:
+    case PlanKind::strassen_panel:
+    case PlanKind::strassen_panel_batch:
+    case PlanKind::strassen_panel_grid:
+    case PlanKind::winograd_panel_batch:
+    case PlanKind::strassen_panel_block_io:
     case PlanKind::strassen_fused:
     case PlanKind::strassen_local: return 7;
     }
@@ -178,7 +233,9 @@ size_t Candidate::products_per_batch() const {
 
 size_t Candidate::scratch_bytes(Shape shape) const {
     if (!decomposed()) return 0;
-    const BlockStrides stride(subproblem(shape));
+    const auto leaf_shape = subproblem(shape);
+    if (local_coefficients()) return 0;
+    const auto stride = panel_strides(shape, leaf_shape, *this);
     if (const auto points = coefficient_points())
         return multiply(multiply(add(add(stride.a, stride.b), stride.c), points), sizeof(float));
     const size_t packed = hybrid_input() ? 5 : fused_input() ? 0 : products_per_batch();
@@ -187,6 +244,8 @@ size_t Candidate::scratch_bytes(Shape shape) const {
 }
 
 size_t Candidate::slm() const {
+    if (local_coefficients())
+        return multiply(multiply(output_rows(), output_columns()), sizeof(float));
     if (local_output())
         return multiply(7 * output_rows(), multiply(output_columns(), sizeof(float)));
     if (registers == RegisterKernel::split_k)
@@ -227,13 +286,23 @@ Candidate Candidate::advanced_tile(uint32_t y, uint32_t k, uint32_t rows, uint32
 }
 
 void Candidate::validate() const {
-    if (row_group && (decomposed() || registers != RegisterKernel::block_advanced ||
+    if (panel_rows && !product_panels())
+        throw std::invalid_argument("panel rows require a panel algorithm");
+    if (panel_cols && kind != PlanKind::strassen_panel_grid)
+        throw std::invalid_argument("panel columns require a grid Strassen plan");
+    if (plane_pad_lines && !product_panels())
+        throw std::invalid_argument("plane padding requires a panel algorithm");
+    if (row_group && (combined_products() || registers != RegisterKernel::block_advanced ||
         (row_group != 2 && row_group != 4 && row_group != 8 && row_group != 16)))
-        throw std::invalid_argument("row grouping requires a classical advanced kernel and a band of 2, 4, 8 or 16");
+        throw std::invalid_argument("row grouping requires an advanced kernel with a 2D product grid and a band of 2, 4, 8 or 16");
     if (decomposed()) {
         static_cast<void>(products_per_batch());
         if (combined_products() && registers != RegisterKernel::block_advanced)
             throw std::invalid_argument("combined Strassen products require a block_advanced leaf configuration");
+        if (local_coefficients() && registers != RegisterKernel::block_advanced)
+            throw std::invalid_argument("local split products require a block_advanced leaf configuration");
+        if (product_panels() && registers != RegisterKernel::block_advanced)
+            throw std::invalid_argument("panel algorithms require a block_advanced leaf configuration");
         leaf().validate();
         return;
     }
@@ -332,8 +401,10 @@ ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace& workspace,
     const Candidate plan_candidate = candidate;
     const Shape full = shape;
     const bool local = candidate.local_output();
-    relaxed_ = candidate.coefficient_points() || candidate.kind == PlanKind::strassen_grouped ||
-               candidate.kind == PlanKind::strassen_vector ||
+    const bool local_split = candidate.local_coefficients();
+    const bool panels = candidate.product_panels();
+    relaxed_ = (candidate.coefficient_points() && !local_split) || candidate.kind == PlanKind::strassen_grouped ||
+               candidate.kind == PlanKind::strassen_vector || panels ||
                candidate.kind == PlanKind::winograd;
     if (plan_candidate.decomposed()) {
         metrics.scratch_bytes = candidate.scratch_bytes(shape);
@@ -342,7 +413,7 @@ ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace& workspace,
                                         " bytes, exceeding the plan memory budget");
         shape = candidate.subproblem(shape);
         if (candidate.slm() > runtime.device().compute.maxSharedLocalMemory)
-            throw std::invalid_argument("fused Strassen workgroup local memory exceeds device limits");
+            throw std::invalid_argument("algebraic plan workgroup local memory exceeds device limits");
         candidate = plan_candidate.leaf();
     }
     const auto& limits = runtime.device().compute;
@@ -361,7 +432,7 @@ ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace& workspace,
         throw std::invalid_argument("shape is outside split-K indexing or 2D surface bounds");
     if (candidate.registers == RegisterKernel::block_io_store && shape.m % 4 == 0 && shape.p % 4 != 0)
         throw std::invalid_argument("shape does not support an aligned 2D output surface");
-    const uint32_t launch_y = candidate.group_y * (local ? 7 : 1);
+    const uint32_t launch_y = candidate.group_y * (local ? 7 : local_split ? 2 : 1);
     const auto threads = multiply(candidate.group_x, launch_y);
     if (!threads || candidate.group_x > limits.maxGroupSizeX || launch_y > limits.maxGroupSizeY ||
         threads > limits.maxTotalGroupSize || candidate.slm() > limits.maxSharedLocalMemory)
@@ -404,7 +475,21 @@ ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace& workspace,
     }
     auto specialization = shape.text() + ":" + candidate.json();
     auto entry = "gemm_" + algorithm;
-    if (plan_candidate.combined_products()) {
+    if (local_split) {
+        metrics.source_leaf_key = compiler.key(source, specialization, defines);
+        defines += define("EVALUATE", plan_candidate.kind == PlanKind::pass_middle2_local);
+        source += "\n" + read_file(kernels / "coefficient_local.cl");
+        specialization = full.text() + ":" + plan_candidate.json();
+        entry = "gemm_coefficient_local";
+    } else if (panels && plan_candidate.kind != PlanKind::strassen_panel) {
+        metrics.source_leaf_key = compiler.key(source, specialization, defines);
+        const auto stride = panel_strides(full, shape, plan_candidate);
+        defines += define("PANEL_STRIDE_A", stride.a, "UL") + define("PANEL_STRIDE_B", stride.b, "UL") +
+                   define("PANEL_STRIDE_C", stride.c, "UL");
+        source += "\n" + read_file(kernels / "strassen_panel_gemm.cl");
+        specialization = shape.text() + ":" + plan_candidate.json();
+        entry = "gemm_strassen_panel_batch";
+    } else if (plan_candidate.combined_products()) {
         const bool hybrid = plan_candidate.hybrid_input();
         if (full.m > (1U << 22) - 15 || full.p > (1U << 22) - 15)
             throw std::invalid_argument("full row pitch is outside the fused 2D block surface bounds");
@@ -456,9 +541,11 @@ ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace& workspace,
         throw std::runtime_error("candidate workgroup does not meet the required subgroup count");
     check(zeKernelSetGroupSize(kernel.get(), candidate.group_x, launch_y, 1), "zeKernelSetGroupSize(GEMM)");
     metrics.setup_ns = elapsed_ns(setup_start);
-    if (plan_candidate.coefficient_points()) {
+    if (panels) {
+        add_product_panels(compiler, full, shape, plan_candidate, deadline, metrics, entry, groups, std::move(kernel));
+    } else if (plan_candidate.coefficient_points() && !local_split) {
         add_coefficient_plan(compiler, full, shape, plan_candidate, deadline, metrics, entry, groups, std::move(kernel));
-    } else if (plan_candidate.decomposed()) {
+    } else if (plan_candidate.decomposed() && !local_split) {
         add_strassen(compiler, full, shape, plan_candidate, deadline, metrics, entry, groups, std::move(kernel));
     } else {
         workspace.set_arguments(kernel);
@@ -545,6 +632,120 @@ void ExecutionPlan::add_coefficient_plan(const Compiler& compiler, Shape full, S
     argument(project, 1, workspace_.device_c());
     dispatches_.push_back({std::move(project), groups(sizes.c), Phase::recombine});
     metrics.setup_ns += elapsed_ns(started);
+}
+
+void ExecutionPlan::add_product_panels(const Compiler& compiler, Shape full, Shape panel, Candidate candidate,
+                                       Deadline deadline, BuildMetrics& metrics, const std::string& entry,
+                                       ze_group_count_t product_groups, Kernel first_product) {
+    const bool grid = candidate.kind == PlanKind::strassen_panel_grid;
+    const bool block_io = candidate.kind == PlanKind::strassen_panel_block_io;
+    const auto stride = panel_strides(full, panel, candidate);
+    const uint32_t half_n = full.n / 2;
+    const uint32_t half_p = full.p / 2;
+    const uint32_t packed_n = ceil_div(half_n, panel.n) * panel.n;
+    const uint32_t width = full.m % 8 == 0 && full.p % 8 == 0 && panel.p % 4 == 0 ? 4 : 1;
+    const bool batch = candidate.kind != PlanKind::strassen_panel;
+    const auto& limits = runtime_.device().compute;
+    product_groups.groupCountZ = batch ? 7 : 1;
+    if (product_groups.groupCountZ > limits.maxGroupCountZ)
+        throw std::invalid_argument("panel product batch exceeds device Z dispatch limit");
+    const uint32_t tx = 16, ty = block_io ? 4 : 8;
+    const uint32_t rows_per_group = block_io ? ty * 8 : ty;
+    const uint32_t cols_per_group = block_io ? tx : tx * width;
+    const auto groups = [&](uint32_t rows, uint32_t cols) {
+        const ze_group_count_t grid{ceil_div(cols, cols_per_group), ceil_div(rows, rows_per_group), 1};
+        if (tx > limits.maxGroupSizeX || ty > limits.maxGroupSizeY || tx * ty > limits.maxTotalGroupSize ||
+            grid.groupCountX > limits.maxGroupCountX || grid.groupCountY > limits.maxGroupCountY)
+            throw std::invalid_argument("panel transform exceeds device dispatch limits");
+        return grid;
+    };
+    const auto define = [](std::string_view key, auto value, std::string_view suffix = "U") {
+        return " -D" + std::string(key) + "=" + std::to_string(value) + std::string(suffix);
+    };
+    auto flags = define("HALF_N", half_n) + define("HALF_M", panel.m) + define("HALF_P", half_p) +
+                       define("PANEL_N", panel.n) + define("VECTOR_WIDTH", width) +
+                       define("STRIDE_A", stride.a, "UL") + define("STRIDE_B", stride.b, "UL") +
+                       define("STRIDE_C", stride.c, "UL");
+    if (grid) flags += define("PANEL_P", panel.p) + define("PACKED_N", packed_n);
+    std::string source = block_io ? "typedef float8 block_value;\n" :
+                         width == 4 ? "typedef float4 block_value;\n" : "typedef float block_value;\n";
+    if (candidate.kind == PlanKind::winograd_panel_batch)
+        source += winograd_a.lower("form_a", "block_value") + winograd_b.lower("form_b", "block_value") +
+                  winograd_c.lower("form_c", "block_value");
+    else
+        source += strassen_a.lower("form_a", "block_value") + strassen_b.lower("form_b", "block_value") +
+                  strassen_c.lower("form_c", "block_value");
+    const auto transform_file = grid ? "strassen_panel_grid.cl" :
+                                block_io ? "strassen_panel_block_io.cl" : "strassen_panel.cl";
+    source += read_file(fs::path(GEMM_SOURCE_DIR) / "kernels" / transform_file);
+    load_transforms(compiler, source, full.text() + ":" + panel.text(), flags, candidate, deadline, metrics);
+
+    const auto start = Clock::now();
+    scratch_.emplace(runtime_.context(), runtime_.device(), metrics.scratch_bytes, AllocationKind::device);
+    auto* a = static_cast<float*>(scratch_->data());
+    auto* b = a + 7 * stride.a;
+    auto* c = b + 7 * stride.b;
+    const auto pack = [&](uint32_t first_row) {
+        auto kernel = create_kernel(transform_module_, "strassen_panel_pack");
+        check(zeKernelSetGroupSize(kernel.get(), tx, ty, 1), "zeKernelSetGroupSize(panel pack)");
+        argument(kernel, 0, workspace_.device_a());
+        argument(kernel, 1, workspace_.device_b());
+        argument(kernel, 2, a);
+        argument(kernel, 3, first_row);
+        const auto dispatch_grid = first_row ? groups(panel.n, panel.m)
+                                             : groups(std::max(panel.n, panel.m), std::max(panel.m, panel.p));
+        dispatches_.push_back({std::move(kernel), dispatch_grid, Phase::transform});
+    };
+    const auto output_grid = groups(panel.n, panel.p);
+    const auto run_panel = [&](uint32_t row, uint32_t col, float* a_panel) {
+        const uint32_t launches = batch ? 1 : 7;
+        for (uint32_t p = 0; p < launches; ++p) {
+            auto kernel = first_product.get() ? std::move(first_product) : create_kernel(module_, entry.c_str());
+            check(zeKernelSetGroupSize(kernel.get(), candidate.group_x, candidate.group_y, 1),
+                  "zeKernelSetGroupSize(panel product)");
+            argument(kernel, 0, a_panel + p * stride.a);
+            argument(kernel, 1, b + p * stride.b);
+            argument(kernel, 2, c + p * stride.c);
+            dispatches_.push_back({std::move(kernel), product_groups, Phase::product, p + 1 == launches});
+        }
+        auto kernel = create_kernel(transform_module_, grid ? "strassen_grid_recombine" : "strassen_panel_recombine");
+        check(zeKernelSetGroupSize(kernel.get(), tx, ty, 1), "zeKernelSetGroupSize(panel recombine)");
+        argument(kernel, 0, c);
+        argument(kernel, 1, workspace_.device_c());
+        argument(kernel, 2, row);
+        if (grid) argument(kernel, 3, col);
+        dispatches_.push_back({std::move(kernel), output_grid, Phase::recombine});
+    };
+    const auto check_setup = [&] {
+        check_cancelled();
+        if (Clock::now() >= deadline) throw BudgetExpired();
+    };
+    if (grid) {
+        auto pack_a = create_kernel(transform_module_, "strassen_grid_pack_a");
+        check(zeKernelSetGroupSize(pack_a.get(), tx, ty, 1), "zeKernelSetGroupSize(grid pack A)");
+        argument(pack_a, 0, workspace_.device_a());
+        argument(pack_a, 1, a);
+        dispatches_.push_back({std::move(pack_a), groups(packed_n, panel.m), Phase::transform, false});
+        for (uint32_t col = 0; col < half_p; col += panel.p) {
+            auto pack_b = create_kernel(transform_module_, "strassen_grid_pack_b");
+            check(zeKernelSetGroupSize(pack_b.get(), tx, ty, 1), "zeKernelSetGroupSize(grid pack B)");
+            argument(pack_b, 0, workspace_.device_b());
+            argument(pack_b, 1, b);
+            argument(pack_b, 2, col);
+            dispatches_.push_back({std::move(pack_b), groups(panel.m, panel.p), Phase::transform});
+            for (uint32_t row = 0; row < half_n; row += panel.n) {
+                check_setup();
+                run_panel(row, col, a + static_cast<size_t>(row) * panel.m);
+            }
+        }
+    } else {
+        for (uint32_t row = 0; row < half_n; row += panel.n) {
+            check_setup();
+            pack(row);
+            run_panel(row, 0, a);
+        }
+    }
+    metrics.setup_ns += elapsed_ns(start);
 }
 
 void ExecutionPlan::add_strassen(const Compiler& compiler, Shape full, Shape half, Candidate candidate,

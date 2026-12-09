@@ -1,0 +1,26 @@
+guard admit_mib=1250 available_mib=6087 deadline_epoch=1796836170 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+tuning_preliminary 2048,2048,2048 strassen_panel 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=5224.91 us
+2048,2048,2048 multi-1 5224.91 us, ratio 1.00752
+tuning_preliminary 2048,2048,2048 strassen_panel 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=5152.53 us
+2048,2048,2048 multi-2 5152.53 us, ratio 0.996353
+tuning_preliminary 2048,2048,2048 strassen_panel 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=5127.05 us
+2048,2048,2048 multi-4 5127.05 us, ratio 0.991787
+tuning_preliminary 2048,2048,2048 strassen_panel 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=5013.85 us
+2048,2048,2048 multi-8 5013.85 us, ratio 0.967542
+tuning_preliminary 2048,2048,2048 strassen_panel_batch 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=5365.78 us
+2048,2048,2048 batch-1 5365.78 us, ratio 1.01851
+tuning_preliminary 2048,2048,2048 strassen_panel_batch 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=5165.47 us
+2048,2048,2048 batch-2 5165.47 us, ratio 0.995425
+tuning_preliminary 2048,2048,2048 strassen_panel_batch 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=5123.74 us
+2048,2048,2048 batch-4 5123.74 us, ratio 0.985713
+tuning_preliminary 2048,2048,2048 strassen_panel_batch 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=5058.14 us
+2048,2048,2048 batch-8 5058.14 us, ratio 0.963748
+tuning_preliminary 2048,2048,2048 strassen_panel_batch 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=5076.7 us
+2048,2048,2048 batch-band4-128 5076.7 us, ratio 0.968391
+tuning_preliminary 2048,2048,2048 strassen_panel_batch 16x4 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=5077.8 us
+2048,2048,2048 batch-group4-128 5077.8 us, ratio 0.959721
+tuning_preliminary 2048,2048,2048 strassen_panel_batch 16x8 unroll=32 k=32 per-item=16x1 pipeline grf=0 median=7921.79 us
+2048,2048,2048 batch-pipeline-128 7921.79 us, ratio 1.52348
+best 0.959721 {"algorithm":"strassen_panel_batch","leaf":{"algorithm":"block_advanced","group_x":16,"group_y":4,"tile":32,"unroll":32,"rows_per_item":16,"cols_per_item":1,"operand_schedule":"prefetch","requested_grf":0},"products_per_batch":7,"panel_rows":128}
+best-bounded 0.959721 {"algorithm":"strassen_panel_batch","leaf":{"algorithm":"block_advanced","group_x":16,"group_y":4,"tile":32,"unroll":32,"rows_per_item":16,"cols_per_item":1,"operand_schedule":"prefetch","requested_grf":0},"products_per_batch":7,"panel_rows":128}
+guard min_available_mib=5661 exit=0

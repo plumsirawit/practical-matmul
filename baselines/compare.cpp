@@ -47,7 +47,7 @@ struct Options {
     size_t round = 0;
     uint32_t device_id = 0x64a0;
     std::string uuid;
-    bool skip = false, require_all = false, compare_shared = false;
+    bool skip = false, require_all = false, compare_shared = false, no_naive = false;
 };
 
 [[maybe_unused]] std::optional<sycl::device> find_sycl_device(const Device& raw) {
@@ -289,7 +289,7 @@ void report(std::ostream& output, const Device& device, const Environment& env, 
             std::string_view run_id, Shape shape, std::span<const Method> methods, bool has_plan) {
     const auto goal = std::ranges::find_if(methods, [](const auto& method) { return method.name == "level-zero-selected"; });
     const auto& selected = goal == methods.end() ? methods.front() : *goal;
-    const auto naive_ns = median(methods.front().resident);
+    const auto naive_ns = settings.no_naive ? 0.0 : median(methods.front().resident);
     const auto selected_ns = median(selected.resident);
     for (const auto& method : methods) {
         std::vector<std::string> cases;
@@ -306,6 +306,7 @@ void report(std::ostream& output, const Device& device, const Environment& env, 
             {"status", quote(status)}, {"issue", method.issue.empty() ? "null" : quote(method.issue)},
             {"device", device.json()}, {"environment", env.json}, {"backend", method.metadata},
             {"seed", quote(to_string(settings.seed))}, {"warmups", to_string(settings.warmups)},
+            {"naive_included", json::boolean(!settings.no_naive)},
             {"repeats", to_string(settings.repeats)}, {"verification", json::array(cases)}, {"setup_ns", number(method.setup_ns)},
             {"memory_mode", quote(method.explicit_copies ? "explicit_device_allocation_and_pinned_host_copies" :
                                                           "shared_allocations")},
@@ -314,7 +315,8 @@ void report(std::ostream& output, const Device& device, const Environment& env, 
                 quote("staged_upload_wait_then_plan_wait_then_download_wait") : "null"},
             {"resident", distribution(method.resident)}, {"end_to_end", distribution(method.end_to_end)},
             {"effective_gflops", method.passed() ? number(2.0 * shape.n * shape.m * shape.p / ns) : "null"},
-            {"speedup_vs_level_zero_naive", method.passed() && method.explicit_copies ? number(naive_ns / ns) : "null"},
+            {"speedup_vs_level_zero_naive", method.passed() && method.explicit_copies && naive_ns > 0
+                ? number(naive_ns / ns) : "null"},
             {"speedup_vs_level_zero_selected", method.passed() && method.explicit_copies && has_plan ? number(selected_ns / ns) : "null"}}) << '\n';
         std::cout << shape.text() << ' ' << method.name << ' ' << status;
         if (method.passed()) std::cout << ' ' << ns / 1000 << " us";
@@ -366,7 +368,8 @@ bool compare(const Request& request, const Runtime& runtime, const Compiler& com
     std::optional<Workspace> shared_workspace;
     const auto setup_start = Clock::now();
     BuildMetrics naive_build;
-    ExecutionPlan naive(runtime, raw, compiler, shape, {}, Deadline::max(), naive_build);
+    std::optional<ExecutionPlan> naive;
+    if (!settings.no_naive) naive.emplace(runtime, raw, compiler, shape, Candidate{}, Deadline::max(), naive_build);
     const auto naive_setup_ns = elapsed_ns(setup_start);
     const bool naive_selected = request.plan && request.plan->candidate == Candidate{};
     std::unique_ptr<ExecutionPlan> tuned;
@@ -380,12 +383,14 @@ bool compare(const Request& request, const Runtime& runtime, const Compiler& com
 
     std::vector<Method> methods;
     methods.reserve(6 + references.size());
-    auto& baseline = methods.emplace_back("level-zero-naive");
-    baseline.metadata = raw_metadata({}, naive_build, naive_selected);
-    baseline.setup_ns = naive_setup_ns;
-    attach(baseline, raw, [&] { naive.execute(); });
-    if (naive_selected && request.plan->cache_key != naive_build.key())
-        throw std::runtime_error("saved naive plan does not match the current native cache key");
+    if (naive) {
+        auto& baseline = methods.emplace_back("level-zero-naive");
+        baseline.metadata = raw_metadata({}, naive_build, naive_selected);
+        baseline.setup_ns = naive_setup_ns;
+        attach(baseline, raw, [&] { naive->execute(); });
+        if (naive_selected && request.plan->cache_key != naive_build.key())
+            throw std::runtime_error("saved naive plan does not match the current native cache key");
+    }
     auto attach_saved = [&](const SavedPlan& plan, std::string_view label,
                             std::unique_ptr<ExecutionPlan>& storage, bool selected) {
         const auto start = Clock::now();
@@ -488,6 +493,7 @@ bool compare(const Request& request, const Runtime& runtime, const Compiler& com
 void usage() {
     std::cout << "gemm-compare (--suite smoke|quick | --shape N,M,P | --plan PATH)...\n"
                  "  --reference-plan PATH --compare-shared --repeats N --warmups N --seed N --round N --results PATH --require-all\n"
+                 "  --no-naive compares saved optimized plans and vendor baselines without the naive kernel\n"
                  "  --device HEX_ID --uuid HEX_UUID --gpu-limit-mib N --host-limit-mib N\n";
 }
 }
@@ -502,6 +508,7 @@ int main(int argc, char** argv) {
             if (option == "--skip-unavailable") { options.skip = true; continue; }
             if (option == "--compare-shared") { options.compare_shared = true; continue; }
             if (option == "--require-all") { options.require_all = true; continue; }
+            if (option == "--no-naive") { options.no_naive = true; continue; }
             if (++i >= argc) throw std::invalid_argument("missing value for " + std::string(option));
             const std::string_view value = argv[i];
             if (option == "--shape") options.shapes.push_back({Shape::parse(value), std::nullopt, {}});
@@ -526,6 +533,10 @@ int main(int argc, char** argv) {
         }
         if (options.shapes.empty() || !options.repeats)
             throw std::invalid_argument("provide at least one shape and a positive repeat count");
+        if (options.no_naive &&
+            (std::ranges::any_of(options.shapes, [](const auto& r) { return !r.plan || r.plan->candidate == Candidate{}; }) ||
+             std::ranges::any_of(options.reference_plans, [](const auto& p) { return p.candidate == Candidate{}; })))
+            throw std::invalid_argument("--no-naive requires saved optimized plans for every shape and reference");
         for (const auto& plan : options.reference_plans) {
             const auto matches = [&](const Request& entry) { return entry.shape == plan.shape; };
             const auto request = std::ranges::find_if(options.shapes, matches);

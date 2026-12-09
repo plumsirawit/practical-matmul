@@ -62,4 +62,6 @@ Use library verbose flags only in a separate diagnostic run. The tested benchmar
 
 Use one or more `--reference-plan PATH` options to interleave saved plans for a comparison shape. The first distinct reference is labeled `level-zero-previous`, followed by `level-zero-reference-2` and subsequent numbers. Identical compiled plans share a series. The native device memory budget includes the scratch buffers of all live plans. The default device and host caps are 512 MiB each and can be set with `--gpu-limit-mib` and `--host-limit-mib`. [Classical and Strassen matched comparison](../results/milestone-5/README.md)
 
+For a comparison of optimized kernels under sustained load, pass `--no-naive` with a saved optimized `--plan` for each shape. This keeps the interleaved vendor and raw Level Zero comparison and removes the high-duration naive series from the workload. The JSONL records expose `naive_included`.
+
 Use `--compare-shared` to interleave the selected raw Level Zero plan with the same plan using shared allocations. The shared row reports resident measurements and leaves copy-based end-to-end fields empty. [Milestone 4 matched comparison](../results/milestone-4/README.md)

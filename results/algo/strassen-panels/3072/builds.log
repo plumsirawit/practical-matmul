@@ -1,0 +1,9 @@
+guard admit_mib=1810 available_mib=5449 deadline_epoch=1796836170 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+candidate_build 3072,3072,3072 strassen_grouped 16x8 unroll=16 k=16 per-item=16x1 pipeline grf=0
+candidate_build 3072,3072,3072 block_advanced 16x8 unroll=16 k=16 per-item=16x1 pipeline grf=0
+candidate_build 3072,3072,3072 block_advanced 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0
+candidate_build 3072,3072,3072 block_advanced 16x8 unroll=16 k=16 per-item=16x1 pipeline grf=0
+candidate_build 3072,3072,3072 strassen_panel_batch 16x8 unroll=16 k=16 per-item=16x1 pipeline grf=0
+candidate_build 3072,3072,3072 strassen_panel_block_io 16x8 unroll=16 k=16 per-item=16x1 pipeline grf=0
+candidate_build 3072,3072,3072 strassen_panel_block_io 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=0
+guard min_available_mib=5313 exit=0
