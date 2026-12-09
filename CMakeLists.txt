@@ -3,6 +3,14 @@ project(practical_matmul LANGUAGES CXX)
 
 find_path(LEVEL_ZERO_INCLUDE_DIR NAMES level_zero/ze_api.h REQUIRED)
 find_library(LEVEL_ZERO_LIBRARY NAMES ze_loader REQUIRED)
+include(CheckCXXSymbolExists)
+include(CMakePushCheckState)
+cmake_push_check_state(RESET)
+set(CMAKE_REQUIRED_INCLUDES "${LEVEL_ZERO_INCLUDE_DIR}")
+set(CMAKE_REQUIRED_LIBRARIES "${LEVEL_ZERO_LIBRARY}")
+check_cxx_symbol_exists(zeCommandListImmediateAppendCommandListsWithParameters
+    "level_zero/ze_api.h" GEMM_HAS_IMMEDIATE_SUBMIT)
+cmake_pop_check_state()
 find_program(OCLOC_EXECUTABLE NAMES ocloc REQUIRED)
 find_library(OCLOC_LIBRARY NAMES ocloc)
 find_library(IGC_LIBRARY NAMES igc libigc.so.2)
@@ -38,6 +46,9 @@ add_library(gemm_core STATIC src/runtime.cpp src/compiler.cpp src/common.cpp
 target_compile_features(gemm_core PUBLIC cxx_std_20)
 target_include_directories(gemm_core PUBLIC include "${LEVEL_ZERO_INCLUDE_DIR}")
 target_link_libraries(gemm_core PUBLIC "${LEVEL_ZERO_LIBRARY}")
+if(GEMM_HAS_IMMEDIATE_SUBMIT)
+    target_compile_definitions(gemm_core PRIVATE GEMM_HAS_IMMEDIATE_SUBMIT)
+endif()
 # Keep the reference reduction ordered with both GCC and the optional Intel host compiler.
 target_compile_options(gemm_core PRIVATE -Wall -Wextra -Wpedantic
     -fno-fast-math -ffp-contract=off)
@@ -141,6 +152,28 @@ if(BUILD_TESTING)
         --shape 130,64,96 --shape 160,96,64 --panel-rows 21 --geometry 2,8,2 --tile 16
         --plane-pad-lines 4 --repeats 10 --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
     set_tests_properties(gpu-strassen-panel-grid gpu-strassen-panel-block-io
+        PROPERTIES LABELS gpu SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 45)
+    foreach(plan IN ITEMS packed_fp32 xmx_bf16x6 xmx_fp16x3)
+        add_test(NAME gpu-${plan} COMMAND gemm bench --algorithm ${plan}
+            --shape 33,35,49 --shape 64,64,64 --geometry 2,8,2
+            --pitch-pad-lines 1 --row-group 4 --repeats 10
+            --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+        set_tests_properties(gpu-${plan} PROPERTIES LABELS gpu SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 45)
+    endforeach()
+    add_test(NAME gpu-packed-b-fp32 COMMAND gemm bench --algorithm packed_b_fp32
+        --shape 33,48,49 --geometry 2,8,2 --pitch-pad-lines 1 --repeats 10
+        --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+    set_tests_properties(gpu-packed-b-fp32 PROPERTIES LABELS gpu SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 45)
+    add_test(NAME gpu-xmx-guarded COMMAND gemm bench --algorithm xmx_fp16x3_guarded
+        --shape 35,67,49 --shape 64,128,64 --geometry 2,8,2 --stress-operand-range --repeats 10
+        --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+    add_test(NAME gpu-xmx-tileguard COMMAND gemm bench --algorithm xmx_fp16x3_tileguard
+        --shape 35,67,49 --shape 64,128,64 --shape 9,8208,32 --geometry 2,16,2 --pitch-pad-lines 1 --row-group 4
+        --stress-localized-range --repeats 10 --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+    add_test(NAME gpu-xmx-tileguard-io COMMAND gemm bench --algorithm xmx_fp16x3_tileguard_io
+        --shape 35,67,49 --shape 35,68,49 --shape 35,67,52 --shape 4,5,4 --shape 7,3,16 --geometry 2,8,2
+        --stress-localized-range --repeats 10 --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+    set_tests_properties(gpu-xmx-guarded gpu-xmx-tileguard gpu-xmx-tileguard-io
         PROPERTIES LABELS gpu SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 45)
     set_tests_properties(gpu-pass_middle2_local gpu-split_coeff2_local gpu-strassen-grouped-order
         PROPERTIES LABELS gpu SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 45)

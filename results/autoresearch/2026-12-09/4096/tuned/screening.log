@@ -1,0 +1,36 @@
+guard admit_mib=2370 available_mib=5913 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+tuning_paired 4096,4096,4096 xmx_fp16x3_guarded 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=28310.6 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_guarded 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=29363.4 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_guarded 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=29334.1 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_guarded 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=18538.2 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_guarded 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=53591.7 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_guarded 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=31463.5 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_guarded 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=25444.5 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_guarded 16x2 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=35880.9 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_guarded 16x8 unroll=16 k=16 per-item=16x2 prefetch grf=256 median=25500.5 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_guarded 16x4 unroll=16 k=16 per-item=16x4 prefetch_two grf=256 median=31949 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_guarded 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=33376 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_tileguard 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=32476.5 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_tileguard 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=44238 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_tileguard 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=36065.7 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_tileguard 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=22988.6 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_tileguard 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=54112.3 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_tileguard 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=39292.7 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_tileguard 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=21966.1 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_tileguard 16x2 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=46891.9 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_tileguard 16x8 unroll=16 k=16 per-item=16x2 prefetch grf=256 median=28030.6 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_tileguard 16x4 unroll=16 k=16 per-item=16x4 prefetch_two grf=256 median=41816.4 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_tileguard 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=41649.9 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_guarded 16x5 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=37579.2 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_guarded 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=47746 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_guarded 16x4 unroll=16 k=16 per-item=16x4 serial grf=256 median=21845.5 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_guarded 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=128 median=284105 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_tileguard 16x5 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=45909.8 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_tileguard 16x4 unroll=16 k=16 per-item=16x4 serial grf=256 median=21453.7 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_tileguard 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=128 median=264769 us
+tuning_paired 4096,4096,4096 xmx_fp16x3_tileguard 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=20541.3 us
+guarded ratio 0.515844 {"algorithm":"xmx_fp16x3_guarded","leaf":{"algorithm":"block_advanced","group_x":16,"group_y":4,"tile":16,"unroll":16,"rows_per_item":16,"cols_per_item":4,"operand_schedule":"prefetch","requested_grf":256,"row_group":4},"pitch_pad_lines":4}
+tuning_profiled_winner 4096,4096,4096 xmx_fp16x3_guarded 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256
+tileguard ratio 0.466808 {"algorithm":"xmx_fp16x3_tileguard","leaf":{"algorithm":"block_advanced","group_x":16,"group_y":4,"tile":16,"unroll":16,"rows_per_item":16,"cols_per_item":4,"operand_schedule":"prefetch","requested_grf":256,"row_group":16},"pitch_pad_lines":3}
+tuning_profiled_winner 4096,4096,4096 xmx_fp16x3_tileguard 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256
+guard min_available_mib=4816 exit=0

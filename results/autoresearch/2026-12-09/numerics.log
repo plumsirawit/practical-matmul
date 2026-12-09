@@ -1,0 +1,105 @@
+raw --stress-operand-range
+guard admit_mib=950 available_mib=7269 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 512,512,512 block_advanced 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=138.118 us
+guard min_available_mib=7258 exit=0
+diagnostic exit 0
+raw --stress-zeros
+guard admit_mib=950 available_mib=7252 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 512,512,512 block_advanced 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=114.439 us
+guard min_available_mib=7252 exit=0
+diagnostic exit 0
+raw --stress-packing
+guard admit_mib=950 available_mib=7248 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 512,512,512 block_advanced 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=115.546 us
+guard min_available_mib=7206 exit=0
+diagnostic exit 0
+xmx3 --stress-operand-range
+guard admit_mib=950 available_mib=7200 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 512,512,512 xmx_fp16x3 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 failed: incorrect reciprocal_operand_exponents output at flat index 0
+guard min_available_mib=7157 exit=1
+diagnostic exit 1
+xmx3 --stress-zeros
+guard admit_mib=950 available_mib=7147 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 512,512,512 xmx_fp16x3 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=162.62 us
+guard min_available_mib=7147 exit=0
+diagnostic exit 0
+xmx3 --stress-packing
+guard admit_mib=950 available_mib=7164 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 512,512,512 xmx_fp16x3 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=165.646 us
+guard min_available_mib=7155 exit=0
+diagnostic exit 0
+xmx6 --stress-operand-range
+guard admit_mib=950 available_mib=7150 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 512,512,512 xmx_bf16x6 16x8 unroll=16 k=16 per-item=8x2 serial grf=0 median=197.434 us
+guard min_available_mib=7150 exit=0
+diagnostic exit 0
+xmx6 --stress-zeros
+guard admit_mib=950 available_mib=7169 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 512,512,512 xmx_bf16x6 16x8 unroll=16 k=16 per-item=8x2 serial grf=0 median=197.523 us
+guard min_available_mib=7151 exit=0
+diagnostic exit 0
+xmx6 --stress-packing
+guard admit_mib=950 available_mib=7151 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 512,512,512 xmx_bf16x6 16x8 unroll=16 k=16 per-item=8x2 serial grf=0 median=206.364 us
+guard min_available_mib=7138 exit=0
+diagnostic exit 0
+guarded --stress-operand-range
+guard admit_mib=950 available_mib=7140 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 512,512,512 xmx_fp16x3_guarded 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=156.047 us
+guard min_available_mib=7140 exit=0
+diagnostic exit 0
+guarded --stress-zeros
+guard admit_mib=950 available_mib=7177 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 512,512,512 xmx_fp16x3_guarded 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=164.2 us
+guard min_available_mib=7177 exit=0
+diagnostic exit 0
+guarded --stress-packing
+guard admit_mib=950 available_mib=7172 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 512,512,512 xmx_fp16x3_guarded 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256 median=165.06 us
+guard min_available_mib=7158 exit=0
+diagnostic exit 0
+block_advanced K=1024 coherent products
+guard admit_mib=950 available_mib=7154 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 67,1024,91 block_advanced 16x2 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=206.53 us
+guard min_available_mib=7154 exit=0
+diagnostic exit 0
+block_advanced K=4096 coherent products
+guard admit_mib=950 available_mib=7163 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 67,4096,91 block_advanced 16x2 unroll=16 k=16 per-item=8x2 pipeline grf=0 failed: incorrect same_sign_near_fp16_rounding output at flat index 0
+guard min_available_mib=7127 exit=1
+diagnostic exit 1
+block_advanced K=8192 coherent products
+guard admit_mib=950 available_mib=7129 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 67,8192,91 block_advanced 16x2 unroll=16 k=16 per-item=8x2 pipeline grf=0 failed: incorrect same_sign_near_fp16_rounding output at flat index 0
+guard min_available_mib=7129 exit=1
+diagnostic exit 1
+xmx_fp16x3 K=1024 coherent products
+guard admit_mib=950 available_mib=7124 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 67,1024,91 xmx_fp16x3 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 median=57.957 us
+guard min_available_mib=7124 exit=0
+diagnostic exit 0
+xmx_fp16x3 K=4096 coherent products
+guard admit_mib=950 available_mib=7136 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 67,4096,91 xmx_fp16x3 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 median=254.807 us
+guard min_available_mib=7136 exit=0
+diagnostic exit 0
+xmx_fp16x3 K=8192 coherent products
+guard admit_mib=950 available_mib=7140 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 67,8192,91 xmx_fp16x3 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 median=409.875 us
+guard min_available_mib=7140 exit=0
+diagnostic exit 0
+xmx_fp16x3_guarded K=1024 coherent products
+guard admit_mib=950 available_mib=7163 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 67,1024,91 xmx_fp16x3_guarded 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 median=66.4345 us
+guard min_available_mib=7153 exit=0
+diagnostic exit 0
+xmx_fp16x3_guarded K=4096 coherent products
+guard admit_mib=950 available_mib=7148 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 67,4096,91 xmx_fp16x3_guarded 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 median=259.356 us
+guard min_available_mib=7148 exit=0
+diagnostic exit 0
+xmx_fp16x3_guarded K=8192 coherent products
+guard admit_mib=950 available_mib=7172 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 67,8192,91 xmx_fp16x3_guarded 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 median=395.803 us
+guard min_available_mib=7143 exit=0
+diagnostic exit 0

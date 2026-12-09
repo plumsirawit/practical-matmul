@@ -1,0 +1,14 @@
+guard admit_mib=1300 available_mib=6482 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+Test project /home/sirawit/Documents/practical-matmul/build-baselines
+    Start 42: gpu-xmx-guarded
+1/2 Test #42: gpu-xmx-guarded ..................   Passed    1.07 sec
+    Start 45: gpu-fused-transfer-baselines
+2/2 Test #45: gpu-fused-transfer-baselines .....   Passed    0.27 sec
+
+100% tests passed out of 2
+
+Label Time Summary:
+gpu    =   1.34 sec*proc (2 tests)
+
+Total Test time (real) =   1.35 sec
+guard min_available_mib=6325 exit=0

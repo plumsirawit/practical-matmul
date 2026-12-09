@@ -183,17 +183,20 @@ int main(int argc, char** argv) {
         fs::path results = "results/experiments.jsonl";
         fs::path load_plan, save_plan, leaf_plan, incumbent_plan, recipe_file;
         uint32_t tile = 16, unroll = 4, grf = 0, row_group = 0;
-        std::optional<uint32_t> panel_rows, panel_cols, plane_pad_lines;
+        std::optional<uint32_t> panel_rows, panel_cols, plane_pad_lines, pitch_pad_lines, scratch_alignment;
         std::optional<Shape> geometry;
         OperandSchedule schedule = OperandSchedule::pipeline;
         std::vector<Shape> shapes;
         bool help = command == "--help" || command == "help";
-        bool candidate_limit_given = false, scratch_limit_given = false;
+        bool candidate_limit_given = false, scratch_limit_given = false, schedule_given = false;
         for (int i = 2; i < argc; ++i) {
             const std::string_view option = argv[i];
             if (option == "--help") { help = true; continue; }
             if (option == "--stress-zeros") { settings.diagnostic = Pattern::structural_zeros; continue; }
             if (option == "--stress-packing") { settings.diagnostic = Pattern::coefficient_imbalance; continue; }
+            if (option == "--stress-operand-range") { settings.diagnostic = Pattern::operand_range; continue; }
+            if (option == "--stress-coherent-rounding") { settings.diagnostic = Pattern::coherent_rounding; continue; }
+            if (option == "--stress-localized-range") { settings.diagnostic = Pattern::localized_range; continue; }
             if (option == "--advanced-tiles") { settings.explore_advanced_tiles = true; continue; }
             if (option == "--adaptive") { research.adaptive = true; continue; }
             if (option == "--explore-register-tiles") { settings.explore_register_tiles = true; continue; }
@@ -220,6 +223,8 @@ int main(int argc, char** argv) {
             else if (option == "--panel-rows") panel_rows = static_cast<uint32_t>(integer(value, UINT32_MAX));
             else if (option == "--panel-cols") panel_cols = static_cast<uint32_t>(integer(value, UINT32_MAX));
             else if (option == "--plane-pad-lines") plane_pad_lines = static_cast<uint32_t>(integer(value, UINT32_MAX));
+            else if (option == "--pitch-pad-lines") pitch_pad_lines = static_cast<uint32_t>(integer(value, 4));
+            else if (option == "--scratch-alignment") scratch_alignment = static_cast<uint32_t>(integer(value, 2097152));
             else if (option == "--tile") tile = static_cast<uint32_t>(integer(value, 32));
             else if (option == "--geometry") geometry = Shape::parse(value);
             else if (option == "--stress-quadrant") {
@@ -229,7 +234,7 @@ int main(int argc, char** argv) {
                 else if (value == "22") settings.diagnostic = Pattern::structural_zeros_22;
                 else throw std::invalid_argument("stress quadrant must be 11, 12, 21, or 22");
             }
-            else if (option == "--schedule") schedule = parse_schedule(value);
+            else if (option == "--schedule") { schedule = parse_schedule(value); schedule_given = true; }
             else if (option == "--memory") {
                 if (value != "device" && value != "shared") throw std::invalid_argument("memory must be device or shared");
                 settings.shared_allocations = value == "shared";
@@ -265,9 +270,15 @@ int main(int argc, char** argv) {
                 "                        strassen_panel|strassen_panel_batch|strassen_panel_block_io [--panel-rows N]\n"
                 "                        strassen_panel_grid [--panel-rows N] [--panel-cols P]\n"
                 "                        winograd_panel_batch [--panel-rows N]\n"
+                "                        packed_fp32|packed_b_fp32|xmx_bf16x6|xmx_fp16x3 [--pitch-pad-lines 0..4]\n"
+                "                        xmx_fp16x3_guarded|xmx_fp16x3_tileguard [--pitch-pad-lines 0..4]\n"
+                "                        xmx_fp16x3_tileguard_io [--pitch-pad-lines 0..4]\n"
+                "       Packed GEMM: --scratch-alignment 4096|2097152 requests a device buffer alignment\n"
                 "       Panel algorithms: --plane-pad-lines N adds 64-byte units between product planes\n"
                 "                        pass_middle2|pass_middle4|split_coeff2|split_coeff4|pass_middle2_local|split_coeff2_local\n"
-                "       [--leaf-plan PATH] [--save-plan PATH] [--stress-quadrant 11|12|21|22 | --stress-packing]\n"
+                "       [--leaf-plan PATH] [--save-plan PATH] [--stress-quadrant 11|12|21|22 | --stress-packing | --stress-operand-range]\n"
+                "       --stress-coherent-rounding checks same-sign products near FP16 rounding boundaries\n"
+                "       --stress-localized-range puts out-of-range values in one row and column\n"
                 "       --seed UINT64 --warmups N --repeats N --results PATH --no-timestamps\n"
                 "       --gpu-limit-mib N --host-limit-mib N --scratch-limit-bytes N --memory device|shared\n";
             return 0;
@@ -320,8 +331,9 @@ int main(int argc, char** argv) {
                         if (target.empty()) target = leaf->target;
                     } else {
                         candidate.kind = *kind;
+                        if (candidate.xmx_gemm() && !schedule_given) schedule = OperandSchedule::serial;
                         candidate = candidate.combined_products() || candidate.local_coefficients() ||
-                            candidate.product_panels() || geometry || row_group
+                            candidate.product_panels() || candidate.packed_gemm() || geometry || row_group
                             ? advanced(1) : Candidate::tiled(tile, unroll);
                     }
                     candidate.kind = *kind;
@@ -345,6 +357,16 @@ int main(int argc, char** argv) {
                 if (command != "bench" || saved || !candidate.product_panels())
                     throw std::invalid_argument("--plane-pad-lines applies to a new panel algorithm benchmark");
                 candidate.plane_pad_lines = *plane_pad_lines;
+            }
+            if (pitch_pad_lines) {
+                if (command != "bench" || saved || !candidate.packed_gemm())
+                    throw std::invalid_argument("--pitch-pad-lines applies to a new packed GEMM benchmark");
+                candidate.pitch_pad_lines = *pitch_pad_lines;
+            }
+            if (scratch_alignment) {
+                if (command != "bench" || saved || !candidate.packed_gemm())
+                    throw std::invalid_argument("--scratch-alignment applies to a new packed GEMM benchmark");
+                candidate.scratch_alignment = *scratch_alignment;
             }
             if (row_group && (command != "bench" || saved || leaf ||
                 (algorithm != "block_advanced" && (!candidate.decomposed() || candidate.combined_products()))))

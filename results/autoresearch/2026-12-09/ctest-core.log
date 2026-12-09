@@ -1,0 +1,99 @@
+guard admit_mib=1300 available_mib=6305 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+Test project /home/sirawit/Documents/practical-matmul/build
+      Start  1: cpu-core
+ 1/44 Test  #1: cpu-core .........................   Passed    0.00 sec
+      Start  2: gpu-probe
+ 2/44 Test  #2: gpu-probe ........................   Passed    0.11 sec
+      Start  3: gpu-vector-add
+ 3/44 Test  #3: gpu-vector-add ...................   Passed    0.04 sec
+      Start  4: gpu-naive-smoke
+ 4/44 Test  #4: gpu-naive-smoke ..................   Passed    0.09 sec
+      Start  5: gpu-tiled-8-smoke
+ 5/44 Test  #5: gpu-tiled-8-smoke ................   Passed    0.08 sec
+      Start  6: gpu-tiled-16-smoke
+ 6/44 Test  #6: gpu-tiled-16-smoke ...............   Passed    0.09 sec
+      Start  7: gpu-tiled-32-smoke
+ 7/44 Test  #7: gpu-tiled-32-smoke ...............   Passed    0.10 sec
+      Start  8: gpu-tune-and-replay-tails
+ 8/44 Test  #8: gpu-tune-and-replay-tails ........   Passed    2.41 sec
+      Start  9: gpu-block-io-tails
+ 9/44 Test  #9: gpu-block-io-tails ...............   Passed    0.05 sec
+      Start 10: gpu-block-io-store-tails
+10/44 Test #10: gpu-block-io-store-tails .........   Passed    0.07 sec
+      Start 11: gpu-advanced-pipeline
+11/44 Test #11: gpu-advanced-pipeline ............   Passed    0.08 sec
+      Start 12: gpu-advanced-prefetch
+12/44 Test #12: gpu-advanced-prefetch ............   Passed    0.05 sec
+      Start 13: gpu-split-k
+13/44 Test #13: gpu-split-k ......................   Passed    0.05 sec
+      Start 14: gpu-shared
+14/44 Test #14: gpu-shared .......................   Passed    0.06 sec
+      Start 15: gpu-xmx-probe
+15/44 Test #15: gpu-xmx-probe ....................   Passed    0.04 sec
+      Start 16: gpu-strassen-packed
+16/44 Test #16: gpu-strassen-packed ..............   Passed    0.07 sec
+      Start 17: gpu-strassen-batched-replay
+17/44 Test #17: gpu-strassen-batched-replay ......   Passed    0.09 sec
+      Start 18: gpu-strassen_grouped
+18/44 Test #18: gpu-strassen_grouped .............   Passed    0.09 sec
+      Start 19: gpu-strassen_vector
+19/44 Test #19: gpu-strassen_vector ..............   Passed    0.10 sec
+      Start 20: gpu-strassen_fused
+20/44 Test #20: gpu-strassen_fused ...............   Passed    0.05 sec
+      Start 21: gpu-strassen_hybrid
+21/44 Test #21: gpu-strassen_hybrid ..............   Passed    0.05 sec
+      Start 22: gpu-strassen_local
+22/44 Test #22: gpu-strassen_local ...............   Passed    0.07 sec
+      Start 23: gpu-strassen_local_packed
+23/44 Test #23: gpu-strassen_local_packed ........   Passed    0.08 sec
+      Start 24: gpu-winograd-tails
+24/44 Test #24: gpu-winograd-tails ...............   Passed    0.08 sec
+      Start 25: gpu-grouped-order-tails
+25/44 Test #25: gpu-grouped-order-tails ..........   Passed    0.06 sec
+      Start 26: gpu-pass_middle2
+26/44 Test #26: gpu-pass_middle2 .................   Passed    0.08 sec
+      Start 27: gpu-pass_middle4
+27/44 Test #27: gpu-pass_middle4 .................   Passed    0.07 sec
+      Start 28: gpu-split_coeff2
+28/44 Test #28: gpu-split_coeff2 .................   Passed    0.07 sec
+      Start 29: gpu-split_coeff4
+29/44 Test #29: gpu-split_coeff4 .................   Passed    0.05 sec
+      Start 30: gpu-pass_middle2_local
+30/44 Test #30: gpu-pass_middle2_local ...........   Passed    0.08 sec
+      Start 31: gpu-split_coeff2_local
+31/44 Test #31: gpu-split_coeff2_local ...........   Passed    0.07 sec
+      Start 32: gpu-strassen-grouped-order
+32/44 Test #32: gpu-strassen-grouped-order .......   Passed    0.09 sec
+      Start 33: gpu-strassen_panel
+33/44 Test #33: gpu-strassen_panel ...............   Passed    0.09 sec
+      Start 34: gpu-strassen_panel_batch
+34/44 Test #34: gpu-strassen_panel_batch .........   Passed    0.10 sec
+      Start 35: gpu-winograd_panel_batch
+35/44 Test #35: gpu-winograd_panel_batch .........   Passed    0.09 sec
+      Start 36: gpu-strassen-panel-grid
+36/44 Test #36: gpu-strassen-panel-grid ..........   Passed    0.13 sec
+      Start 37: gpu-strassen-panel-block-io
+37/44 Test #37: gpu-strassen-panel-block-io ......   Passed    0.10 sec
+      Start 38: gpu-packed_fp32
+38/44 Test #38: gpu-packed_fp32 ..................   Passed    0.76 sec
+      Start 39: gpu-xmx_bf16x6
+39/44 Test #39: gpu-xmx_bf16x6 ...................   Passed    0.60 sec
+      Start 40: gpu-xmx_fp16x3
+40/44 Test #40: gpu-xmx_fp16x3 ...................   Passed    0.60 sec
+      Start 41: gpu-packed-b-fp32
+41/44 Test #41: gpu-packed-b-fp32 ................   Passed    0.34 sec
+      Start 42: gpu-xmx-guarded
+42/44 Test #42: gpu-xmx-guarded ..................   Passed    0.74 sec
+      Start 43: gpu-xmx-tileguard
+43/44 Test #43: gpu-xmx-tileguard ................   Passed    1.56 sec
+      Start 44: gpu-autoresearch
+44/44 Test #44: gpu-autoresearch .................   Passed    0.25 sec
+
+100% tests passed out of 44
+
+Label Time Summary:
+cpu    =   0.00 sec*proc (1 test)
+gpu    =   9.91 sec*proc (43 tests)
+
+Total Test time (real) =   9.95 sec
+guard min_available_mib=5954 exit=0

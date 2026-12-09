@@ -1,0 +1,20 @@
+guard admit_mib=650 available_mib=5920 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+Test project /home/sirawit/Documents/practical-matmul/build-baselines
+    Start 38: gpu-packed_fp32
+1/2 Test #38: gpu-packed_fp32 ..................   Passed    0.82 sec
+    Start 39: gpu-xmx_bf16x6
+2/2 Test #39: gpu-xmx_bf16x6 ...................   Passed    0.63 sec
+
+100% tests passed out of 2
+
+Label Time Summary:
+gpu    =   1.45 sec*proc (2 tests)
+
+Total Test time (real) =   1.45 sec
+guard min_available_mib=5830 exit=0
+guard admit_mib=650 available_mib=5830 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 1024,1024,1024 packed_fp32 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=0 median=1236.79 us
+guard min_available_mib=5826 exit=0
+guard admit_mib=650 available_mib=5960 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 1024,1024,1024 xmx_bf16x6 16x4 unroll=16 k=16 per-item=16x2 serial grf=0 median=1121.33 us
+guard min_available_mib=5823 exit=0

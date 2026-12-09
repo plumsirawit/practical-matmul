@@ -73,7 +73,8 @@ enum class AllocationKind { device, host, shared };
 
 class Buffer {
 public:
-    Buffer(ze_context_handle_t context, const Device& device, size_t size, AllocationKind kind);
+    Buffer(ze_context_handle_t context, const Device& device, size_t size, AllocationKind kind,
+           size_t alignment = 64);
     ~Buffer();
     Buffer(const Buffer&) = delete;
     Buffer& operator=(const Buffer&) = delete;
@@ -86,10 +87,11 @@ private:
 };
 
 struct KernelTime { double host_ns, global_ns, context_ns; };
+enum class SubmissionMode { queued, immediate };
 
 class Runtime {
 public:
-    explicit Runtime(const Device& device);
+    explicit Runtime(const Device& device, SubmissionMode submission = SubmissionMode::queued);
     Buffer allocate(size_t size, AllocationKind kind = AllocationKind::device) const;
     List list(ze_command_list_flags_t flags = 0) const;
     void submit(const List& list) const;
@@ -100,6 +102,7 @@ private:
     const Device& device_;
     UniqueZe<ze_context_handle_t, zeContextDestroy> context_;
     UniqueZe<ze_command_queue_handle_t, zeCommandQueueDestroy> queue_;
+    List immediate_;
 };
 
 void copy(const List& list, const Buffer& dst, const Buffer& src);

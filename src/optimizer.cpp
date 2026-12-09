@@ -21,6 +21,8 @@ constexpr std::string_view plan_v6 = "GEMM_PLAN_6";
 constexpr std::string_view plan_v7 = "GEMM_PLAN_7";
 constexpr std::string_view plan_v8 = "GEMM_PLAN_8";
 constexpr std::string_view plan_v9 = "GEMM_PLAN_9";
+constexpr std::string_view plan_v10 = "GEMM_PLAN_10";
+constexpr std::string_view plan_v11 = "GEMM_PLAN_11";
 
 void reject(Experiment& experiment, Trial& trial, std::string_view stage,
             Deadline start, std::string_view error) {
@@ -103,7 +105,9 @@ SavedPlan SavedPlan::load(const fs::path& path) {
     const bool grid_panel = version == plan_v8;
     const bool padded_panel = version == plan_v9;
     const bool panel = version == plan_v7 || grid_panel || padded_panel;
-    const bool algebraic = version == plan_v4 || version == plan_v6 || panel;
+    const bool aligned_scratch = version == plan_v11;
+    const bool packed = version == plan_v10 || aligned_scratch;
+    const bool algebraic = version == plan_v4 || version == plan_v6 || panel || packed;
     const bool grouped = version == plan_v5 || version == plan_v6;
     if (version == plan_v2 || version == plan_v3 || algebraic || grouped) {
         uint32_t kernel = 0;
@@ -131,6 +135,8 @@ SavedPlan SavedPlan::load(const fs::path& path) {
     if (panel && (!c.product_panels() || !(input >> c.row_group >> c.panel_rows))) throw invalid();
     if (grid_panel && (c.kind != PlanKind::strassen_panel_grid || !(input >> c.panel_cols))) throw invalid();
     if (padded_panel && (!(input >> c.panel_cols >> c.plane_pad_lines) || !c.plane_pad_lines)) throw invalid();
+    if (packed && (!c.packed_gemm() || !(input >> c.row_group >> c.pitch_pad_lines))) throw invalid();
+    if (aligned_scratch && (!(input >> c.scratch_alignment) || !c.scratch_alignment)) throw invalid();
     if (!(input >> std::quoted(plan.device_identity) >> std::quoted(plan.compiler_version) >>
           std::quoted(plan.target) >> std::quoted(plan.cache_key)) || !(input >> std::ws).eof() ||
         plan.device_identity.empty() || plan.compiler_version.empty() || plan.target.empty() || plan.cache_key.empty())
@@ -154,7 +160,8 @@ void SavedPlan::save(const fs::path& path) const {
         const bool advanced = c.registers == RegisterKernel::block_advanced;
         const auto grouped_version = c.decomposed() ? plan_v6 : plan_v5;
         const bool grid_panel = c.kind == PlanKind::strassen_panel_grid;
-        out << (c.plane_pad_lines ? plan_v9 : grid_panel ? plan_v8 : c.product_panels() ? plan_v7 :
+        out << (c.scratch_alignment ? plan_v11 : c.packed_gemm() ? plan_v10 :
+                c.plane_pad_lines ? plan_v9 : grid_panel ? plan_v8 : c.product_panels() ? plan_v7 :
                 c.row_group ? grouped_version : c.decomposed() ? plan_v4 : advanced ? plan_v3 :
                 register_tile ? plan_v2 : plan_v1) << '\n' << shape.text() << '\n'
             << c.group_x << ' ' << c.group_y << ' ' << c.tile << ' ' << c.unroll;
@@ -163,10 +170,12 @@ void SavedPlan::save(const fs::path& path) const {
         if (advanced || c.decomposed())
             out << ' ' << static_cast<uint32_t>(c.schedule) << ' ' << c.grf;
         if (c.decomposed()) out << ' ' << static_cast<uint32_t>(c.kind);
-        if (c.row_group || c.product_panels()) out << ' ' << c.row_group;
+        if (c.row_group || c.product_panels() || c.packed_gemm()) out << ' ' << c.row_group;
         if (c.product_panels()) out << ' ' << c.panel_rows;
         if (grid_panel || c.plane_pad_lines) out << ' ' << c.panel_cols;
         if (c.plane_pad_lines) out << ' ' << c.plane_pad_lines;
+        if (c.packed_gemm()) out << ' ' << c.pitch_pad_lines;
+        if (c.scratch_alignment) out << ' ' << c.scratch_alignment;
         out << '\n'
             << std::quoted(device_identity) << '\n' << std::quoted(compiler_version) << '\n'
             << std::quoted(target) << '\n' << std::quoted(cache_key) << '\n';

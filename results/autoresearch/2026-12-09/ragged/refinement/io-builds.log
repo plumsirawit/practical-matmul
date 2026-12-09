@@ -1,0 +1,12 @@
+guard admit_mib=1450 available_mib=5693 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 513,257,519 xmx_fp16x3_tileguard_io 16x8 unroll=16 k=16 per-item=8x1 serial grf=0 median=127.959 us
+saved results/autoresearch/2026-12-09/ragged/refinement/tileguard-io-8-8-1.plan
+guard min_available_mib=5654 exit=0
+guard admit_mib=1450 available_mib=5741 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 513,257,519 xmx_fp16x3_tileguard_io 16x4 unroll=16 k=16 per-item=8x1 serial grf=0 median=130.765 us
+saved results/autoresearch/2026-12-09/ragged/refinement/tileguard-io-4-8-1.plan
+guard min_available_mib=5708 exit=0
+guard admit_mib=1450 available_mib=5708 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+validation 513,257,519 xmx_fp16x3_tileguard_io 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 median=129.143 us
+saved results/autoresearch/2026-12-09/ragged/refinement/tileguard-io-2-8-2.plan
+guard min_available_mib=5701 exit=0

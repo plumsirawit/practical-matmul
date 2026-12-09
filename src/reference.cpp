@@ -57,6 +57,9 @@ std::string_view name(Pattern pattern) {
     case Pattern::structural_zeros_21: return "disjoint_quadrant_support_21";
     case Pattern::structural_zeros_22: return "disjoint_quadrant_support_22";
     case Pattern::coefficient_imbalance: return "coefficient_imbalance";
+    case Pattern::operand_range: return "reciprocal_operand_exponents";
+    case Pattern::coherent_rounding: return "same_sign_near_fp16_rounding";
+    case Pattern::localized_range: return "localized_operand_range";
     }
     throw std::logic_error("invalid input pattern");
 }
@@ -119,6 +122,35 @@ TestCase reference(Shape shape, Pattern pattern, uint64_t seed, Deadline deadlin
             a[i] = i % shape.m < cut ? large(a[i]) : small * a[i];
         for (size_t i = 0; i < b.size(); ++i)
             b[i] = i / shape.p < cut ? small * b[i] : large(b[i]);
+    }
+    if (pattern == Pattern::operand_range) {
+        constexpr std::array exponents{-100, -64, -24, -12, 0, 12, 24, 64, 100};
+        for (size_t k = 0; k < shape.m; ++k) {
+            check_progress();
+            const int exponent = exponents[k % exponents.size()];
+            for (size_t i = 0; i < shape.n; ++i)
+                a[i * shape.m + k] = std::ldexp(a[i * shape.m + k], exponent);
+            for (size_t j = 0; j < shape.p; ++j)
+                b[k * shape.p + j] = std::ldexp(b[k * shape.p + j], -exponent);
+        }
+    }
+    if (pattern == Pattern::coherent_rounding) {
+        for (size_t i = 0; i < shape.n; ++i) {
+            check_progress();
+            for (size_t k = 0; k < shape.m; ++k)
+                a[i * shape.m + k] = 0.625f + static_cast<float>(1 + i % 5) * 0x1p-12f +
+                                      static_cast<float>(k % 7) * 0x1p-21f;
+        }
+        for (size_t k = 0; k < shape.m; ++k) {
+            check_progress();
+            for (size_t j = 0; j < shape.p; ++j)
+                b[k * shape.p + j] = 0.75f + static_cast<float>(1 + j % 5) * 0x1p-12f +
+                                     static_cast<float>(k % 3) * 0x1p-21f;
+        }
+    }
+    if (pattern == Pattern::localized_range) {
+        a[(static_cast<size_t>(shape.n) - 1) * shape.m + shape.m / 2] = 0x1p20f;
+        b[static_cast<size_t>(shape.p) - 1] = -0x1p20f;
     }
 
     if (pattern == Pattern::exact) {

@@ -37,6 +37,8 @@ struct Request {
     std::vector<SavedPlan> references;
 };
 
+enum class DnnlMath { strict, tf32, any };
+
 struct Options {
     std::vector<Request> shapes;
     std::vector<SavedPlan> reference_plans;
@@ -47,7 +49,10 @@ struct Options {
     size_t round = 0;
     uint32_t device_id = 0x64a0;
     std::string uuid;
-    bool skip = false, require_all = false, compare_shared = false, no_naive = false;
+    Pattern performance_pattern = Pattern::dense;
+    SubmissionMode raw_submission = SubmissionMode::queued;
+    DnnlMath dnnl_math = DnnlMath::strict;
+    bool skip = false, require_all = false, compare_shared = false, no_naive = false, fused_raw_transfers = false;
 };
 
 [[maybe_unused]] std::optional<sycl::device> find_sycl_device(const Device& raw) {
@@ -148,10 +153,10 @@ void mkl_execute(SyclWorkspace& buffers, Shape s) {
 #ifdef GEMM_HAS_ONEDNN
 class DnnlMatmul {
 public:
-    DnnlMatmul(SyclWorkspace& buffers, Shape shape, size_t scratch_limit)
+    DnnlMatmul(SyclWorkspace& buffers, Shape shape, size_t scratch_limit, DnnlMath math)
         : engine_(dnnl::sycl_interop::make_engine(buffers.queue().get_device(), buffers.queue().get_context())),
           stream_(dnnl::sycl_interop::make_stream(engine_, buffers.queue())),
-          descriptor_(make_descriptor(engine_, shape)),
+          descriptor_(make_descriptor(engine_, shape, math)),
           scratch_(buffers.queue(), checked_scratch(descriptor_.scratchpad_desc().get_size(), scratch_limit)),
           matmul_(descriptor_) {
         if (engine_.get_kind() != dnnl::engine::kind::gpu)
@@ -181,13 +186,14 @@ private:
         if (bytes > limit) throw std::runtime_error("oneDNN scratchpad exceeds comparison memory budget");
         return bytes;
     }
-    static dnnl::matmul::primitive_desc make_descriptor(const dnnl::engine& engine, Shape s) {
+    static dnnl::matmul::primitive_desc make_descriptor(const dnnl::engine& engine, Shape s, DnnlMath math) {
         using memory = dnnl::memory;
         auto row_major = [](uint32_t rows, uint32_t columns) {
             return memory::desc({rows, columns}, memory::data_type::f32, memory::format_tag::ab);
         };
         dnnl::primitive_attr attributes;
-        attributes.set_fpmath_mode(dnnl::fpmath_mode::strict);
+        attributes.set_fpmath_mode(math == DnnlMath::tf32 ? dnnl::fpmath_mode::tf32 :
+                                   math == DnnlMath::any ? dnnl::fpmath_mode::any : dnnl::fpmath_mode::strict);
         attributes.set_accumulation_mode(dnnl::accumulation_mode::strict);
         attributes.set_scratchpad_mode(dnnl::scratchpad_mode::user);
         return {engine, row_major(s.n, s.m), row_major(s.m, s.p), row_major(s.n, s.p), attributes};
@@ -210,6 +216,7 @@ struct Method {
     std::function<void(const TestCase&, bool)> prepare;
     std::function<double(bool)> sample;
     std::function<std::span<const float>()> output;
+    std::function<Verification(const TestCase&)> verify_fused;
     std::vector<CaseResult> verification;
     std::vector<double> resident, end_to_end;
 
@@ -237,13 +244,33 @@ void attach(Method& method, Buffers& buffers, Execute execute) {
     };
 }
 
+void attach_raw(Method& method, Workspace& buffers, ExecutionPlan& plan, bool fused) {
+    attach(method, buffers, [&plan] { plan.execute(); });
+    if (!fused) return;
+    const auto start = Clock::now();
+    plan.prepare_fused_transfers();
+    method.setup_ns += elapsed_ns(start);
+    method.sample = [&plan](bool transfers) { return transfers ? plan.fused_end_to_end() : plan.resident(); };
+    method.verify_fused = [&buffers, &plan](const TestCase& test) {
+        buffers.invalidate_staged_inputs();
+        buffers.stage(test.a, test.b);
+        buffers.poison_output();
+        plan.fused_end_to_end();
+        return verify(test, buffers.output());
+    };
+}
+
 void validate(std::span<Method> methods, const TestCase& test, Stage stage) {
     for (auto& method : methods) {
         if (!method.passed()) continue;
         method.prepare(test, true);
         try {
             const auto ns = method.sample(false);
-            const auto verification = verify(test, method.output());
+            auto verification = verify(test, method.output());
+            if (verification.passed && method.verify_fused) {
+                const auto fused = method.verify_fused(test);
+                if (!fused.passed) verification = fused;
+            }
             method.verification.push_back({test.seed, test.pattern, stage, verification, ns});
             if (!verification.passed)
                 method.issue = "incorrect output at flat index " + to_string(verification.first_failure);
@@ -273,7 +300,11 @@ void measure(std::span<Method> methods, const Options& settings) {
 }
 
 std::string raw_metadata(const Candidate& candidate, const BuildMetrics& metrics, bool selected) {
+    const auto arithmetic = candidate.kind == PlanKind::xmx_bf16x6 ? "bf16_components_fp32_accumulation" :
+                            candidate.guarded_xmx() ? "fp16_components_fp32_accumulation_with_fp32_fallback" :
+                            candidate.xmx_gemm() ? "fp16_components_fp32_accumulation" : "fp32";
     return object({{"candidate", candidate.json()}, {"selected_plan", json::boolean(selected)},
+        {"arithmetic", quote(arithmetic)},
         {"native_cache_key", quote(metrics.key())}, {"native_flags", quote(metrics.build.flags)},
         {"native_cache_hit", json::boolean(metrics.cache_hit())},
         {"leaf_cache_key", candidate.decomposed() ? quote(metrics.leaf_key()) : "null"},
@@ -306,13 +337,16 @@ void report(std::ostream& output, const Device& device, const Environment& env, 
             {"status", quote(status)}, {"issue", method.issue.empty() ? "null" : quote(method.issue)},
             {"device", device.json()}, {"environment", env.json}, {"backend", method.metadata},
             {"seed", quote(to_string(settings.seed))}, {"warmups", to_string(settings.warmups)},
+            {"performance_pattern", quote(name(settings.performance_pattern))},
             {"naive_included", json::boolean(!settings.no_naive)},
             {"repeats", to_string(settings.repeats)}, {"verification", json::array(cases)}, {"setup_ns", number(method.setup_ns)},
             {"memory_mode", quote(method.explicit_copies ? "explicit_device_allocation_and_pinned_host_copies" :
                                                           "shared_allocations")},
+            {"native_submit", method.name.starts_with("level-zero-") ?
+                quote(settings.raw_submission == SubmissionMode::immediate ? "immediate_append" : "queue_execute") : "null"},
             {"resident_boundary", quote("host_api_submit_through_completion")},
-            {"end_to_end_boundary", method.explicit_copies ?
-                quote("staged_upload_wait_then_plan_wait_then_download_wait") : "null"},
+            {"end_to_end_boundary", method.verify_fused ? quote("fused_upload_plan_download_one_submit") :
+                method.explicit_copies ? quote("staged_upload_wait_then_plan_wait_then_download_wait") : "null"},
             {"resident", distribution(method.resident)}, {"end_to_end", distribution(method.end_to_end)},
             {"effective_gflops", method.passed() ? number(2.0 * shape.n * shape.m * shape.p / ns) : "null"},
             {"speedup_vs_level_zero_naive", method.passed() && method.explicit_copies && naive_ns > 0
@@ -387,7 +421,7 @@ bool compare(const Request& request, const Runtime& runtime, const Compiler& com
         auto& baseline = methods.emplace_back("level-zero-naive");
         baseline.metadata = raw_metadata({}, naive_build, naive_selected);
         baseline.setup_ns = naive_setup_ns;
-        attach(baseline, raw, [&] { naive->execute(); });
+        attach_raw(baseline, raw, *naive, settings.fused_raw_transfers);
         if (naive_selected && request.plan->cache_key != naive_build.key())
             throw std::runtime_error("saved naive plan does not match the current native cache key");
     }
@@ -402,7 +436,7 @@ bool compare(const Request& request, const Runtime& runtime, const Compiler& com
         auto& method = methods.emplace_back(label);
         method.metadata = raw_metadata(plan.candidate, build, selected);
         method.setup_ns = elapsed_ns(start);
-        attach(method, raw, [execution = storage.get()] { execution->execute(); });
+        attach_raw(method, raw, *storage, settings.fused_raw_transfers);
     };
     if (request.plan && !naive_selected)
         attach_saved(*request.plan, "level-zero-selected", tuned, true);
@@ -445,18 +479,20 @@ bool compare(const Request& request, const Runtime& runtime, const Compiler& com
     mkl.issue = "oneMKL SYCL BLAS was unavailable at build time";
 #endif
 
-    auto& dnnl_method = methods.emplace_back("onednn");
+    const auto math = settings.dnnl_math == DnnlMath::tf32 ? "tf32" :
+                      settings.dnnl_math == DnnlMath::any ? "any" : "strict";
+    auto& dnnl_method = methods.emplace_back(settings.dnnl_math == DnnlMath::strict ? "onednn" : "onednn-" + std::string(math));
 #ifdef GEMM_HAS_ONEDNN
     if (sycl_buffers) {
         const auto start = Clock::now();
         try {
-            dnnl.emplace(*sycl_buffers, shape, scratch_limit);
+            dnnl.emplace(*sycl_buffers, shape, scratch_limit, settings.dnnl_math);
             const auto* v = dnnl_version();
             const auto version = to_string(v->major) + "." + to_string(v->minor) + "." + to_string(v->patch);
             dnnl_method.metadata = object({{"version", quote(version)}, {"runtime", quote("SYCL Level Zero")},
                 {"device_driver_version", quote(queue->get_device().get_info<sycl::info::device::driver_version>())},
                 {"function", quote("dnnl::matmul")}, {"gpu_implementation", quote(dnnl->implementation())},
-                {"fpmath_mode", quote("strict")}, {"accumulation_mode", quote("strict")},
+                {"fpmath_mode", quote(math)}, {"accumulation_mode", quote("strict")},
                 {"scratch_bytes", to_string(dnnl->scratch_bytes())}});
             attach(dnnl_method, *sycl_buffers, [&] { dnnl->execute(); });
         } catch (const dnnl::error& error) {
@@ -475,7 +511,7 @@ bool compare(const Request& request, const Runtime& runtime, const Compiler& com
         for (size_t i = 0; i < validation_patterns.size(); ++i)
             validate(methods, reference(shape, validation_patterns[i], case_seed(settings.seed, Stage::validation, i)),
                      Stage::validation);
-        const auto test = reference(shape, Pattern::dense, case_seed(settings.seed, Stage::performance, 0));
+        const auto test = reference(shape, settings.performance_pattern, case_seed(settings.seed, Stage::performance, 0));
         validate(methods, test, Stage::performance);
         measure(methods, settings);
     } catch (const std::exception& error) {
@@ -494,6 +530,10 @@ void usage() {
     std::cout << "gemm-compare (--suite smoke|quick | --shape N,M,P | --plan PATH)...\n"
                  "  --reference-plan PATH --compare-shared --repeats N --warmups N --seed N --round N --results PATH --require-all\n"
                  "  --no-naive compares saved optimized plans and vendor baselines without the naive kernel\n"
+                 "  --fused-raw-transfers submits raw Level Zero uploads, GEMM, and download together\n"
+                 "  --immediate-raw-submit appends native command lists to an immediate Level Zero list\n"
+                 "  --onednn-fpmath strict|tf32|any chooses the oneDNN conversion policy\n"
+                 "  --performance-pattern dense|localized-range|operand-range|coherent-rounding\n"
                  "  --device HEX_ID --uuid HEX_UUID --gpu-limit-mib N --host-limit-mib N\n";
 }
 }
@@ -509,6 +549,8 @@ int main(int argc, char** argv) {
             if (option == "--compare-shared") { options.compare_shared = true; continue; }
             if (option == "--require-all") { options.require_all = true; continue; }
             if (option == "--no-naive") { options.no_naive = true; continue; }
+            if (option == "--fused-raw-transfers") { options.fused_raw_transfers = true; continue; }
+            if (option == "--immediate-raw-submit") { options.raw_submission = SubmissionMode::immediate; continue; }
             if (++i >= argc) throw std::invalid_argument("missing value for " + std::string(option));
             const std::string_view value = argv[i];
             if (option == "--shape") options.shapes.push_back({Shape::parse(value), std::nullopt, {}});
@@ -524,6 +566,19 @@ int main(int argc, char** argv) {
             else if (option == "--warmups") options.warmups = integer(value, 100000);
             else if (option == "--seed") options.seed = integer(value, UINT64_MAX);
             else if (option == "--round") options.round = integer(value, 65000);
+            else if (option == "--onednn-fpmath") {
+                if (value == "strict") options.dnnl_math = DnnlMath::strict;
+                else if (value == "tf32") options.dnnl_math = DnnlMath::tf32;
+                else if (value == "any") options.dnnl_math = DnnlMath::any;
+                else throw std::invalid_argument("unknown oneDNN fpmath mode");
+            }
+            else if (option == "--performance-pattern") {
+                if (value == "dense") options.performance_pattern = Pattern::dense;
+                else if (value == "localized-range") options.performance_pattern = Pattern::localized_range;
+                else if (value == "operand-range") options.performance_pattern = Pattern::operand_range;
+                else if (value == "coherent-rounding") options.performance_pattern = Pattern::coherent_rounding;
+                else throw std::invalid_argument("unknown performance pattern");
+            }
             else if (option == "--gpu-limit-mib") options.device_limit = multiply(integer(value, SIZE_MAX), 1024 * 1024);
             else if (option == "--host-limit-mib") options.host_limit = multiply(integer(value, SIZE_MAX), 1024 * 1024);
             else if (option == "--device") options.device_id = static_cast<uint32_t>(
@@ -545,7 +600,7 @@ int main(int argc, char** argv) {
             request->references.push_back(plan);
         }
         const auto device = select_device(options.device_id, options.uuid);
-        const Runtime runtime(device);
+        const Runtime runtime(device, options.raw_submission);
         if (!device.ip_version) throw std::runtime_error("the selected device does not report a native compiler target");
         const Compiler compiler(GEMM_OCLOC, GEMM_CACHE_DIR, to_string(device.ip_version), device.identity());
 

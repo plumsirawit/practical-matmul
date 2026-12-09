@@ -1,0 +1,16 @@
+2026-12-09T19:10:49+01:00 kernel: xe 0000:00:02.0: [drm] Tile0: GT0: Engine reset: engine_class=ccs, logical_mask: 0x1, guc_id=89, state=0x3
+2026-12-09T19:10:49+01:00 kernel: xe 0000:00:02.0: [drm] Tile0: GT0: Timedout job: seqno=4294967212, lrc_seqno=4294967212, guc_id=89, flags=0x20 in gemm-compare [2899591]
+2026-12-09T19:10:49+01:00 kernel: xe 0000:00:02.0: [drm] Xe device coredump has been created
+2026-12-09T19:10:49+01:00 kernel: xe 0000:00:02.0: [drm] Check your /sys/class/drm/card0/device/devcoredump/data
+2026-12-09T19:11:06+01:00 kernel: xe 0000:00:02.0: [drm] exec queue reset detected
+2026-12-09T19:11:06+01:00 kernel: xe 0000:00:02.0: [drm] exec queue reset detected
+2026-12-09T19:11:06+01:00 kernel: xe 0000:00:02.0: [drm] exec queue reset detected
+2026-12-09T19:11:06+01:00 kernel: xe 0000:00:02.0: [drm] exec queue reset detected
+2026-12-09T19:11:06+01:00 kernel: xe 0000:00:02.0: [drm] exec queue reset detected
+2026-12-09T19:11:06+01:00 kernel: xe 0000:00:02.0: [drm] exec queue reset detected
+2026-12-09T19:11:06+01:00 kernel: xe 0000:00:02.0: [drm] exec queue reset detected
+2026-12-09T19:11:06+01:00 kernel: xe 0000:00:02.0: [drm] exec queue reset detected
+2026-12-09T19:11:06+01:00 kernel: xe 0000:00:02.0: [drm] exec queue reset detected
+2026-12-09T19:11:06+01:00 kernel: xe 0000:00:02.0: [drm] exec queue reset detected
+2026-12-09T19:11:06+01:00 kernel: xe 0000:00:02.0: [drm] exec queue reset detected
+2026-12-09T19:11:07+01:00 kernel: xe 0000:00:02.0: [drm] exec queue reset detected

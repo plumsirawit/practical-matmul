@@ -32,6 +32,15 @@ if(BUILD_TESTING AND (has_mkl OR has_dnnl))
     endif()
     add_test(NAME gpu-external-baselines COMMAND gemm-compare --suite smoke --repeats 10
         --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable ${requirement})
-    set_tests_properties(gpu-external-baselines PROPERTIES LABELS gpu
+    add_test(NAME gpu-fused-transfer-baselines COMMAND gemm-compare --suite smoke --repeats 10
+        --fused-raw-transfers --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable ${requirement})
+    set_tests_properties(gpu-external-baselines gpu-fused-transfer-baselines PROPERTIES LABELS gpu
         SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 90 ENVIRONMENT "ONEAPI_DEVICE_SELECTOR=level_zero:gpu")
+    if(GEMM_HAS_IMMEDIATE_SUBMIT)
+        add_test(NAME gpu-immediate-transfer-baselines COMMAND gemm-compare --suite smoke --repeats 10
+            --immediate-raw-submit --fused-raw-transfers --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl"
+            --skip-unavailable ${requirement})
+        set_tests_properties(gpu-immediate-transfer-baselines PROPERTIES LABELS gpu
+            SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 90 ENVIRONMENT "ONEAPI_DEVICE_SELECTOR=level_zero:gpu")
+    endif()
 endif()

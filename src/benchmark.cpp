@@ -61,7 +61,8 @@ std::string settings_json(const Settings& settings) {
         {"timestamps", json::boolean(settings.timestamps)},
         {"explore_register_tiles", json::boolean(settings.explore_register_tiles)},
         {"explore_advanced_tiles", json::boolean(settings.explore_advanced_tiles)},
-        {"stress_zeros", json::boolean(settings.diagnostic && *settings.diagnostic != Pattern::coefficient_imbalance)},
+        {"stress_zeros", json::boolean(settings.diagnostic && *settings.diagnostic >= Pattern::structural_zeros &&
+                                      *settings.diagnostic <= Pattern::structural_zeros_22)},
         {"stress_pattern", settings.diagnostic ? quote(name(*settings.diagnostic)) : "null"}});
 }
 

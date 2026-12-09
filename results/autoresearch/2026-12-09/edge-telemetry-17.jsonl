@@ -1,0 +1,3 @@
+{"epoch": 1796838619.7640486, "available_mib": 6257, "gpu_actual_mhz": "0", "gpu_requested_mhz": "1950", "gpu_throttle_reasons": "none", "cpu_package_millicelsius": "81000"}
+{"epoch": 1796838620.7651696, "available_mib": 6075, "gpu_actual_mhz": "0", "gpu_requested_mhz": "1950", "gpu_throttle_reasons": "none", "cpu_package_millicelsius": "87000"}
+{"epoch": 1796838621.7662163, "available_mib": 5975, "gpu_actual_mhz": "1300", "gpu_requested_mhz": "1283", "gpu_throttle_reasons": "none", "cpu_package_millicelsius": "77000"}

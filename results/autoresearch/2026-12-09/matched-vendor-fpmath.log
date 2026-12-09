@@ -1,0 +1,60 @@
+guard admit_mib=1370 available_mib=5822 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+1024,1024,1024 level-zero-selected pass 593.389 us
+1024,1024,1024 level-zero-previous pass 402.449 us
+1024,1024,1024 onemkl pass 600.875 us
+1024,1024,1024 onednn-tf32 pass 600.434 us
+2048,2048,2048 level-zero-selected pass 4452.84 us
+2048,2048,2048 level-zero-previous pass 2712.81 us
+2048,2048,2048 onemkl pass 4382.97 us
+2048,2048,2048 onednn-tf32 pass 4389.78 us
+guard min_available_mib=5530 exit=0
+guard admit_mib=1370 available_mib=6204 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+1024,1024,1024 level-zero-selected pass 593.777 us
+1024,1024,1024 level-zero-previous pass 402.769 us
+1024,1024,1024 onemkl pass 602.449 us
+1024,1024,1024 onednn-tf32 pass 601.28 us
+2048,2048,2048 level-zero-selected pass 4438.49 us
+2048,2048,2048 level-zero-previous pass 2744.14 us
+2048,2048,2048 onemkl pass 4383.14 us
+2048,2048,2048 onednn-tf32 pass 4384.03 us
+guard min_available_mib=5791 exit=0
+guard admit_mib=1370 available_mib=6125 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+1024,1024,1024 level-zero-selected pass 584.563 us
+1024,1024,1024 level-zero-previous pass 402.33 us
+1024,1024,1024 onemkl pass 601.14 us
+1024,1024,1024 onednn-tf32 pass 600.483 us
+2048,2048,2048 level-zero-selected pass 4462.56 us
+2048,2048,2048 level-zero-previous pass 2726.81 us
+2048,2048,2048 onemkl pass 4388.07 us
+2048,2048,2048 onednn-tf32 pass 4388.73 us
+guard min_available_mib=5706 exit=0
+guard admit_mib=1370 available_mib=6049 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+1024,1024,1024 level-zero-selected pass 591.501 us
+1024,1024,1024 level-zero-previous pass 410.555 us
+1024,1024,1024 onemkl pass 605.369 us
+1024,1024,1024 onednn-any fail (incorrect output at flat index 0)
+2048,2048,2048 level-zero-selected pass 4455.16 us
+2048,2048,2048 level-zero-previous pass 2711.32 us
+2048,2048,2048 onemkl pass 4389.03 us
+2048,2048,2048 onednn-any fail (incorrect output at flat index 0)
+guard min_available_mib=5679 exit=1
+guard admit_mib=1370 available_mib=6032 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+1024,1024,1024 level-zero-selected pass 587.726 us
+1024,1024,1024 level-zero-previous pass 408.615 us
+1024,1024,1024 onemkl pass 605.26 us
+1024,1024,1024 onednn-any fail (incorrect output at flat index 0)
+2048,2048,2048 level-zero-selected pass 4434.95 us
+2048,2048,2048 level-zero-previous pass 2656.4 us
+2048,2048,2048 onemkl pass 4433.55 us
+2048,2048,2048 onednn-any fail (incorrect output at flat index 0)
+guard min_available_mib=5661 exit=1
+guard admit_mib=1370 available_mib=6004 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+1024,1024,1024 level-zero-selected pass 591.697 us
+1024,1024,1024 level-zero-previous pass 402.171 us
+1024,1024,1024 onemkl pass 600.424 us
+1024,1024,1024 onednn-any fail (incorrect output at flat index 0)
+2048,2048,2048 level-zero-selected pass 4463.94 us
+2048,2048,2048 level-zero-previous pass 2685.27 us
+2048,2048,2048 onemkl pass 4410.87 us
+2048,2048,2048 onednn-any fail (incorrect output at flat index 0)
+guard min_available_mib=5586 exit=1

@@ -14,7 +14,9 @@ enum class PlanKind : uint32_t { classical, strassen, strassen_batched, strassen
                                  strassen_fused, strassen_local, strassen_vector, strassen_hybrid,
                                  strassen_local_packed, pass_middle2, pass_middle4, split_coeff2, split_coeff4,
                                  pass_middle2_local, split_coeff2_local, strassen_panel, strassen_panel_batch,
-                                 strassen_panel_grid, winograd_panel_batch, strassen_panel_block_io };
+                                 strassen_panel_grid, winograd_panel_batch, strassen_panel_block_io,
+                                 packed_fp32, xmx_bf16x6, packed_b_fp32, xmx_fp16x3, xmx_fp16x3_guarded,
+                                 xmx_fp16x3_tileguard, xmx_fp16x3_tileguard_io };
 std::string_view name(OperandSchedule schedule);
 std::optional<PlanKind> algebraic_plan(std::string_view name);
 OperandSchedule parse_schedule(std::string_view value);
@@ -32,6 +34,8 @@ struct Candidate {
     uint32_t panel_rows = 0;
     uint32_t panel_cols = 0;
     uint32_t plane_pad_lines = 0;
+    uint32_t pitch_pad_lines = 0;
+    uint32_t scratch_alignment = 0;
     bool operator==(const Candidate&) const = default;
     std::string_view algorithm() const;
     std::string json() const;
@@ -52,6 +56,12 @@ struct Candidate {
                kind == PlanKind::strassen_panel_grid || kind == PlanKind::winograd_panel_batch ||
                kind == PlanKind::strassen_panel_block_io;
     }
+    bool tile_guard_xmx() const {
+        return kind == PlanKind::xmx_fp16x3_tileguard || kind == PlanKind::xmx_fp16x3_tileguard_io;
+    }
+    bool guarded_xmx() const { return kind == PlanKind::xmx_fp16x3_guarded || tile_guard_xmx(); }
+    bool xmx_gemm() const { return kind == PlanKind::xmx_bf16x6 || kind == PlanKind::xmx_fp16x3 || guarded_xmx(); }
+    bool packed_gemm() const { return kind == PlanKind::packed_fp32 || kind == PlanKind::packed_b_fp32 || xmx_gemm(); }
     bool uses_block_io() const {
         return registers == RegisterKernel::block_io || registers == RegisterKernel::block_io_store ||
                registers == RegisterKernel::block_advanced;
@@ -73,6 +83,10 @@ public:
     void stage(std::span<const float> a, std::span<const float> b) const;
     void upload(bool poison = false) const;
     void download() const;
+    void append_upload(const List& list) const;
+    void append_download(const List& list) const;
+    void poison_output() const;
+    void invalidate_staged_inputs() const;
     std::span<const float> output() const;
     void set_arguments(const Kernel& kernel) const;
     void* device_a() const { return a_.data(); }
@@ -114,6 +128,8 @@ public:
     void execute() const;
     double resident() const;
     double end_to_end() const;
+    void prepare_fused_transfers();
+    double fused_end_to_end() const;
     std::vector<KernelTime> profile(size_t repeats) const;
     std::vector<PlanTime> profile_plan(size_t repeats) const;
 private:
@@ -133,6 +149,8 @@ private:
     void add_product_panels(const Compiler& compiler, Shape full, Shape panel, Candidate candidate, Deadline deadline,
                             BuildMetrics& metrics, const std::string& entry, ze_group_count_t groups,
                             Kernel first_product);
+    void add_packed_gemm(const Compiler& compiler, Shape full, Shape leaf, Candidate candidate, Deadline deadline,
+                         BuildMetrics& metrics, ze_group_count_t groups, Kernel product);
     void load_transforms(const Compiler& compiler, std::string_view source, std::string_view specialization,
                          std::string_view flags, Candidate candidate, Deadline deadline, BuildMetrics& metrics);
 
@@ -141,7 +159,7 @@ private:
     std::optional<Buffer> scratch_;
     Module module_, transform_module_;
     std::vector<Dispatch> dispatches_;
-    List dispatch_;
+    List dispatch_, fused_transfers_;
     bool relaxed_{};
 };
 }

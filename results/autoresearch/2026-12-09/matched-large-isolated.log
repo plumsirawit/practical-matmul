@@ -1,0 +1,14 @@
+guard admit_mib=2150 available_mib=5679 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+4096,4096,4096 level-zero-selected pass 54311.2 us
+4096,4096,4096 level-zero-previous pass 23719.6 us
+4096,4096,4096 onemkl pass 50741.5 us
+4096,4096,4096 onednn pass 50840.7 us
+guard min_available_mib=4620 exit=0
+guard admit_mib=2150 available_mib=5489 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+4096,4096,4096 level-zero-selected fail (comparison interrupted: level_zero backend failed with error: 20 (UR_RESULT_ERROR_DEVICE_LOST))
+4096,4096,4096 level-zero-previous fail (comparison interrupted: level_zero backend failed with error: 20 (UR_RESULT_ERROR_DEVICE_LOST))
+4096,4096,4096 onemkl fail (comparison interrupted: level_zero backend failed with error: 20 (UR_RESULT_ERROR_DEVICE_LOST))
+4096,4096,4096 onednn fail (comparison interrupted: level_zero backend failed with error: 20 (UR_RESULT_ERROR_DEVICE_LOST))
+SYCL cleanup: level_zero backend failed with error: 20 (UR_RESULT_ERROR_DEVICE_LOST)
+error: level_zero backend failed with error: 20 (UR_RESULT_ERROR_DEVICE_LOST)
+guard min_available_mib=4529 exit=1

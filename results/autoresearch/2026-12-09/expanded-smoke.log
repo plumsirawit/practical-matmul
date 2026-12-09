@@ -1,0 +1,20 @@
+guard admit_mib=1350 available_mib=6193 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+Test project /home/sirawit/Documents/practical-matmul/build-baselines
+    Start 15: gpu-xmx-probe
+1/5 Test #15: gpu-xmx-probe ....................   Passed    0.07 sec
+    Start 38: gpu-packed_fp32
+2/5 Test #38: gpu-packed_fp32 ..................   Passed    0.74 sec
+    Start 39: gpu-xmx_bf16x6
+3/5 Test #39: gpu-xmx_bf16x6 ...................   Passed    0.68 sec
+    Start 40: gpu-xmx_fp16x3
+4/5 Test #40: gpu-xmx_fp16x3 ...................   Passed    0.69 sec
+    Start 41: gpu-packed-b-fp32
+5/5 Test #41: gpu-packed-b-fp32 ................   Passed    0.35 sec
+
+100% tests passed out of 5
+
+Label Time Summary:
+gpu    =   2.52 sec*proc (5 tests)
+
+Total Test time (real) =   2.53 sec
+guard min_available_mib=5880 exit=0

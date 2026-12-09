@@ -1,0 +1,29 @@
+guard admit_mib=1200 available_mib=7669 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+[0/2] Re-checking globbed directories...
+-- GLOB mismatch!
+The following files were added:
+  +kernels/packed_fp32_gemm.cl
+  +kernels/packed_fp32_pack.cl
+  +kernels/xmx_guarded_gemm.cl
+  +kernels/xmx_guarded_pack.cl
+  +kernels/xmx_packed_gemm.cl
+  +kernels/xmx_packed_pack.cl
+  +kernels/xmx_tileguard_gemm.cl
+  +kernels/xmx_tileguard_pack.cl
+[1/2] Re-running CMake...
+-- Configuring done (0.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/sirawit/Documents/practical-matmul/build
+[0/4] Re-checking globbed directories...
+[1/14] Building CXX object CMakeFiles/gemm_core.dir/src/common.cpp.o
+[2/14] Building CXX object CMakeFiles/gemm_core.dir/src/compiler.cpp.o
+[3/14] Building CXX object CMakeFiles/gemm_core.dir/src/runtime.cpp.o
+[4/14] Building CXX object CMakeFiles/gemm_core.dir/src/reference.cpp.o
+[5/14] Building CXX object CMakeFiles/gemm_core.dir/src/plan.cpp.o
+[6/14] Building CXX object CMakeFiles/gemm_core.dir/src/benchmark.cpp.o
+[7/14] Building CXX object CMakeFiles/gemm_core.dir/src/optimizer.cpp.o
+[8/14] Building CXX object CMakeFiles/gemm_core.dir/src/autoresearch.cpp.o
+[9/14] Linking CXX static library libgemm_core.a
+[10/14] Building CXX object CMakeFiles/gemm.dir/src/main.cpp.o
+[11/14] Linking CXX executable gemm
+guard min_available_mib=7261 exit=0

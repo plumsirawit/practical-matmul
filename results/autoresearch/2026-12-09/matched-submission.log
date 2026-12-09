@@ -1,0 +1,72 @@
+guard admit_mib=1370 available_mib=5846 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+128,128,128 level-zero-selected pass 19.8325 us
+128,128,128 onemkl pass 31.1775 us
+128,128,128 onednn pass 28.886 us
+256,256,256 level-zero-selected pass 29.703 us
+256,256,256 onemkl pass 30.6545 us
+256,256,256 onednn pass 29.4945 us
+512,512,512 level-zero-selected pass 94.047 us
+512,512,512 level-zero-previous pass 90.684 us
+512,512,512 onemkl pass 93.581 us
+512,512,512 onednn pass 92.357 us
+guard min_available_mib=5748 exit=0
+guard admit_mib=1370 available_mib=5829 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+128,128,128 level-zero-selected pass 21.5295 us
+128,128,128 onemkl pass 24.135 us
+128,128,128 onednn pass 21.4225 us
+256,256,256 level-zero-selected pass 29.8615 us
+256,256,256 onemkl pass 31.1145 us
+256,256,256 onednn pass 29.521 us
+512,512,512 level-zero-selected pass 94.49 us
+512,512,512 level-zero-previous pass 87.8965 us
+512,512,512 onemkl pass 93.407 us
+512,512,512 onednn pass 91.8285 us
+guard min_available_mib=5710 exit=0
+guard admit_mib=1370 available_mib=5834 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+128,128,128 level-zero-selected pass 19.664 us
+128,128,128 onemkl pass 20.3505 us
+128,128,128 onednn pass 21.151 us
+256,256,256 level-zero-selected pass 29.864 us
+256,256,256 onemkl pass 30.8655 us
+256,256,256 onednn pass 29.991 us
+512,512,512 level-zero-selected pass 94.996 us
+512,512,512 level-zero-previous pass 92.0875 us
+512,512,512 onemkl pass 95.6245 us
+512,512,512 onednn pass 93.5115 us
+guard min_available_mib=5695 exit=0
+guard admit_mib=1370 available_mib=5789 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+128,128,128 level-zero-selected pass 17.961 us
+128,128,128 onemkl pass 18.991 us
+128,128,128 onednn pass 20.02 us
+256,256,256 level-zero-selected pass 29.8795 us
+256,256,256 onemkl pass 31.0815 us
+256,256,256 onednn pass 30.124 us
+512,512,512 level-zero-selected pass 94.1425 us
+512,512,512 level-zero-previous pass 87.315 us
+512,512,512 onemkl pass 93.0665 us
+512,512,512 onednn pass 91.8635 us
+guard min_available_mib=5695 exit=0
+guard admit_mib=1370 available_mib=5835 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+128,128,128 level-zero-selected pass 21.108 us
+128,128,128 onemkl pass 25.206 us
+128,128,128 onednn pass 21.807 us
+256,256,256 level-zero-selected pass 29.7715 us
+256,256,256 onemkl pass 30.947 us
+256,256,256 onednn pass 29.6255 us
+512,512,512 level-zero-selected pass 91.493 us
+512,512,512 level-zero-previous pass 87.1835 us
+512,512,512 onemkl pass 92.262 us
+512,512,512 onednn pass 91.2 us
+guard min_available_mib=5688 exit=0
+guard admit_mib=1370 available_mib=5788 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+128,128,128 level-zero-selected pass 21.766 us
+128,128,128 onemkl pass 24.7465 us
+128,128,128 onednn pass 21.3945 us
+256,256,256 level-zero-selected pass 29.704 us
+256,256,256 onemkl pass 30.3495 us
+256,256,256 onednn pass 28.9305 us
+512,512,512 level-zero-selected pass 90.988 us
+512,512,512 level-zero-previous pass 87.363 us
+512,512,512 onemkl pass 92.5355 us
+512,512,512 onednn pass 90.973 us
+guard min_available_mib=5692 exit=0

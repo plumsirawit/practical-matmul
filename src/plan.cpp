@@ -28,7 +28,14 @@ constexpr std::array algorithms{
     std::pair{PlanKind::strassen_panel_batch, std::string_view("strassen_panel_batch")},
     std::pair{PlanKind::strassen_panel_grid, std::string_view("strassen_panel_grid")},
     std::pair{PlanKind::winograd_panel_batch, std::string_view("winograd_panel_batch")},
-    std::pair{PlanKind::strassen_panel_block_io, std::string_view("strassen_panel_block_io")}
+    std::pair{PlanKind::strassen_panel_block_io, std::string_view("strassen_panel_block_io")},
+    std::pair{PlanKind::packed_fp32, std::string_view("packed_fp32")},
+    std::pair{PlanKind::xmx_bf16x6, std::string_view("xmx_bf16x6")},
+    std::pair{PlanKind::packed_b_fp32, std::string_view("packed_b_fp32")},
+    std::pair{PlanKind::xmx_fp16x3, std::string_view("xmx_fp16x3")},
+    std::pair{PlanKind::xmx_fp16x3_guarded, std::string_view("xmx_fp16x3_guarded")},
+    std::pair{PlanKind::xmx_fp16x3_tileguard, std::string_view("xmx_fp16x3_tileguard")},
+    std::pair{PlanKind::xmx_fp16x3_tileguard_io, std::string_view("xmx_fp16x3_tileguard_io")}
 };
 
 size_t block_stride(uint32_t rows, uint32_t columns) {
@@ -51,6 +58,38 @@ BlockStrides panel_strides(Shape full, Shape panel, Candidate candidate) {
     stride.b = add(stride.b, padding);
     stride.c = add(stride.c, padding);
     return stride;
+}
+
+struct PackedGemmLayout {
+    uint32_t rows, pitch_a, pitch_b;
+    size_t plane_a, plane_b, planes;
+    PackedGemmLayout(Shape leaf, Candidate candidate) {
+        const bool xmx = candidate.xmx_gemm();
+        const bool pack_a = candidate.kind != PlanKind::packed_b_fp32;
+        rows = xmx ? ceil_div(leaf.n, 16) * 16 : leaf.n;
+        pitch_a = xmx || !pack_a ? leaf.m : leaf.m + 16 * candidate.pitch_pad_lines;
+        pitch_b = leaf.p + 16 * candidate.pitch_pad_lines;
+        plane_a = pack_a ? multiply(rows, pitch_a) / (xmx ? 2 : 1) : 0;
+        plane_b = multiply(leaf.m, pitch_b) / (xmx ? 2 : 1);
+        planes = xmx ? (candidate.kind == PlanKind::xmx_bf16x6 ? 3 : 2) : 1;
+    }
+    size_t bytes() const { return multiply(multiply(add(plane_a, plane_b), planes), sizeof(uint32_t)); }
+};
+
+uint32_t guard_blocks(Shape leaf, PackedGemmLayout layout) {
+    return layout.rows / 8 + leaf.p / 16;
+}
+
+std::string packed_defines(Shape full, Shape leaf, Candidate candidate) {
+    const PackedGemmLayout layout(leaf, candidate);
+    const auto flag = [](std::string_view key, auto value, std::string_view suffix) {
+        return " -D" + std::string(key) + "=" + std::to_string(value) + std::string(suffix);
+    };
+    return flag("FULL_N", full.n, "U") + flag("FULL_M", full.m, "U") + flag("FULL_P", full.p, "U") +
+           flag("PACK_M", leaf.m, "U") + flag("PACK_P", leaf.p, "U") + flag("PACK_N", layout.rows, "U") +
+           flag("PITCH_A", layout.pitch_a, "U") + flag("PITCH_B", layout.pitch_b, "U") +
+           flag("PLANE_A", layout.plane_a, "UL") + flag("PLANE_B", layout.plane_b, "UL") +
+           flag("PLANES", layout.planes, "U");
 }
 
 std::string lower_pair(std::string_view name, const std::array<std::array<int, 4>, 7>& coefficients) {
@@ -113,6 +152,12 @@ std::string_view Candidate::algorithm() const {
 
 std::string Candidate::json() const {
     using std::to_string;
+    if (packed_gemm()) {
+        const auto base = json::object({{"algorithm", json::quote(algorithm())}, {"leaf", leaf().json()},
+                                        {"pitch_pad_lines", to_string(pitch_pad_lines)}});
+        if (!scratch_alignment) return base;
+        return base.substr(0, base.size() - 1) + ",\"scratch_alignment\":" + to_string(scratch_alignment) + "}";
+    }
     if (product_panels()) {
         auto description = json::object({{"algorithm", json::quote(algorithm())}, {"leaf", leaf().json()},
             {"products_per_batch", to_string(products_per_batch())}, {"panel_rows", to_string(panel_rows)}});
@@ -151,6 +196,13 @@ std::string Candidate::json() const {
 Shape Candidate::subproblem(Shape shape) const {
     if (!decomposed()) return shape;
     if (!shape.n || !shape.m || !shape.p) throw std::invalid_argument("matrix dimensions must be positive");
+    if (packed_gemm()) {
+        if (shape.n < 4 || shape.n > (1U << 24) || std::max(shape.m, shape.p) > (1U << 22) - 128)
+            throw std::invalid_argument("packed GEMM exceeds its Intel 2D surface bounds");
+        if (kind == PlanKind::packed_b_fp32 && shape.m % 16)
+            throw std::invalid_argument("B-only packing requires an aligned K divisible by 16");
+        return {shape.n, ceil_div(shape.m, 16) * 16, ceil_div(shape.p, 16) * 16};
+    }
     if (const auto points = coefficient_points()) {
         if (local_coefficients() &&
             (shape.m % 32 || shape.p % 16 || shape.m > (1U << 22) - 15))
@@ -201,12 +253,21 @@ Candidate Candidate::leaf() const {
     result.panel_rows = 0;
     result.panel_cols = 0;
     result.plane_pad_lines = 0;
+    result.pitch_pad_lines = 0;
+    result.scratch_alignment = 0;
     return result;
 }
 
 size_t Candidate::products_per_batch() const {
     switch (kind) {
     case PlanKind::classical: return 0;
+    case PlanKind::packed_fp32:
+    case PlanKind::packed_b_fp32:
+    case PlanKind::xmx_fp16x3:
+    case PlanKind::xmx_fp16x3_guarded:
+    case PlanKind::xmx_fp16x3_tileguard:
+    case PlanKind::xmx_fp16x3_tileguard_io:
+    case PlanKind::xmx_bf16x6: return 1;
     case PlanKind::strassen_batched: return 4;
     case PlanKind::pass_middle2:
     case PlanKind::pass_middle4:
@@ -234,6 +295,11 @@ size_t Candidate::products_per_batch() const {
 size_t Candidate::scratch_bytes(Shape shape) const {
     if (!decomposed()) return 0;
     const auto leaf_shape = subproblem(shape);
+    if (packed_gemm()) {
+        const PackedGemmLayout layout(leaf_shape, *this);
+        const size_t flags = tile_guard_xmx() ? guard_blocks(leaf_shape, layout) : guarded_xmx();
+        return add(layout.bytes(), multiply(flags, sizeof(uint32_t)));
+    }
     if (local_coefficients()) return 0;
     const auto stride = panel_strides(shape, leaf_shape, *this);
     if (const auto points = coefficient_points())
@@ -286,6 +352,10 @@ Candidate Candidate::advanced_tile(uint32_t y, uint32_t k, uint32_t rows, uint32
 }
 
 void Candidate::validate() const {
+    if (scratch_alignment && (!packed_gemm() || (scratch_alignment != 4096 && scratch_alignment != 2097152)))
+        throw std::invalid_argument("scratch alignment requires packed GEMM and 4096 or 2097152 bytes");
+    if (pitch_pad_lines && (!packed_gemm() || pitch_pad_lines > 4))
+        throw std::invalid_argument("pitch padding requires a packed GEMM plan and at most four 64-byte lines");
     if (panel_rows && !product_panels())
         throw std::invalid_argument("panel rows require a panel algorithm");
     if (panel_cols && kind != PlanKind::strassen_panel_grid)
@@ -303,6 +373,10 @@ void Candidate::validate() const {
             throw std::invalid_argument("local split products require a block_advanced leaf configuration");
         if (product_panels() && registers != RegisterKernel::block_advanced)
             throw std::invalid_argument("panel algorithms require a block_advanced leaf configuration");
+        if (packed_gemm() && registers != RegisterKernel::block_advanced)
+            throw std::invalid_argument("packed GEMM plans require advanced subgroup geometry");
+        if (xmx_gemm() && (tile != 16 || rows_per_item < 8 || schedule == OperandSchedule::pipeline))
+            throw std::invalid_argument("XMX plans require a K tile of 16, 8 or 16 rows, and serial or prefetch scheduling");
         leaf().validate();
         return;
     }
@@ -373,15 +447,31 @@ void Workspace::stage(std::span<const float> a, std::span<const float> b) const 
 }
 void Workspace::upload(bool poison) const {
     if (staging_) runtime_.submit(staging_->upload);
-    if (poison) {
-        auto& host_output = staging_ ? staging_->c : c_;
-        std::fill_n(static_cast<float*>(host_output.data()), c_.size() / sizeof(float),
-                    std::numeric_limits<float>::quiet_NaN());
-        if (staging_) runtime_.submit(staging_->poison);
-    }
+    if (poison) poison_output();
+}
+void Workspace::poison_output() const {
+    auto& host_output = staging_ ? staging_->c : c_;
+    std::fill_n(static_cast<float*>(host_output.data()), c_.size() / sizeof(float),
+                std::numeric_limits<float>::quiet_NaN());
+    if (staging_) runtime_.submit(staging_->poison);
 }
 void Workspace::download() const {
     if (staging_) runtime_.submit(staging_->download);
+}
+void Workspace::append_upload(const List& list) const {
+    if (!staging_) throw std::logic_error("upload requires pinned staging buffers");
+    copy(list, a_, staging_->a);
+    copy(list, b_, staging_->b);
+}
+void Workspace::append_download(const List& list) const {
+    if (!staging_) throw std::logic_error("download requires a pinned staging buffer");
+    copy(list, staging_->c, c_);
+}
+void Workspace::invalidate_staged_inputs() const {
+    if (!staging_) throw std::logic_error("input invalidation requires pinned staging buffers");
+    std::memset(staging_->a.data(), 0, staging_->a.size());
+    std::memset(staging_->b.data(), 0, staging_->b.size());
+    runtime_.submit(staging_->upload);
 }
 std::span<const float> Workspace::output() const {
     auto& host_output = staging_ ? staging_->c : c_;
@@ -403,6 +493,7 @@ ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace& workspace,
     const bool local = candidate.local_output();
     const bool local_split = candidate.local_coefficients();
     const bool panels = candidate.product_panels();
+    const bool packed = candidate.packed_gemm();
     relaxed_ = (candidate.coefficient_points() && !local_split) || candidate.kind == PlanKind::strassen_grouped ||
                candidate.kind == PlanKind::strassen_vector || panels ||
                candidate.kind == PlanKind::winograd;
@@ -423,6 +514,9 @@ ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace& workspace,
          candidate.uses_block_io()) &&
         std::ranges::find(subgroups, 16U) == subgroups.end())
         throw std::invalid_argument("candidate requires subgroup size 16");
+    if (plan_candidate.xmx_gemm() &&
+        *std::ranges::min_element(subgroups) != 16)
+        throw std::invalid_argument("XMX candidate requires the SIMD16 matrix intrinsic ABI");
     if (candidate.uses_block_io() &&
         (shape.n < 4 || shape.n > (1U << 24) || shape.m < 16 || shape.m > (1U << 22) - 15 ||
          shape.p < 16 || shape.p > (1U << 22) - 15))
@@ -475,7 +569,26 @@ ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace& workspace,
     }
     auto specialization = shape.text() + ":" + candidate.json();
     auto entry = "gemm_" + algorithm;
-    if (local_split) {
+    if (packed) {
+        metrics.source_leaf_key = compiler.key(source, specialization, defines);
+        defines += packed_defines(full, shape, plan_candidate);
+        const bool xmx = plan_candidate.xmx_gemm();
+        source += "\n" + read_file(kernels / (xmx ? "xmx_packed_gemm.cl" : "packed_fp32_gemm.cl"));
+        specialization = full.text() + ":" + plan_candidate.json();
+        entry = xmx ? "gemm_xmx_packed" : "gemm_packed_fp32";
+        if (plan_candidate.guarded_xmx()) {
+            source += "\n" + read_file(kernels / "xmx_guarded_gemm.cl");
+            entry = "gemm_xmx_guarded";
+        }
+        if (plan_candidate.tile_guard_xmx()) {
+            if (plan_candidate.kind == PlanKind::xmx_fp16x3_tileguard_io) {
+                source += "\n" + read_file(kernels / "xmx_tileguard_io.cl");
+                source += "\n#define gemm_xmx_guarded gemm_xmx_guarded_io\n";
+            }
+            source += "\n" + read_file(kernels / "xmx_tileguard_gemm.cl");
+            entry = "gemm_xmx_tileguard";
+        }
+    } else if (local_split) {
         metrics.source_leaf_key = compiler.key(source, specialization, defines);
         defines += define("EVALUATE", plan_candidate.kind == PlanKind::pass_middle2_local);
         source += "\n" + read_file(kernels / "coefficient_local.cl");
@@ -531,7 +644,7 @@ ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace& workspace,
         (props.requiredGroupSizeZ && props.requiredGroupSizeZ != 1) ||
         props.localMemSize > limits.maxSharedLocalMemory ||
         (kernel_limit.maxGroupSize && threads > kernel_limit.maxGroupSize) ||
-        props.numKernelArgs != (local && plan_candidate.hybrid_input() ? 4U : 3U))
+        props.numKernelArgs != (plan_candidate.guarded_xmx() ? 6U : local && plan_candidate.hybrid_input() ? 4U : 3U))
         throw std::runtime_error("compiled kernel resources or ABI are incompatible with the plan");
     if (props.requiredSubgroupSize && std::ranges::find(subgroups, props.requiredSubgroupSize) == subgroups.end())
         throw std::runtime_error("kernel requires an unsupported subgroup size");
@@ -541,7 +654,9 @@ ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace& workspace,
         throw std::runtime_error("candidate workgroup does not meet the required subgroup count");
     check(zeKernelSetGroupSize(kernel.get(), candidate.group_x, launch_y, 1), "zeKernelSetGroupSize(GEMM)");
     metrics.setup_ns = elapsed_ns(setup_start);
-    if (panels) {
+    if (packed) {
+        add_packed_gemm(compiler, full, shape, plan_candidate, deadline, metrics, groups, std::move(kernel));
+    } else if (panels) {
         add_product_panels(compiler, full, shape, plan_candidate, deadline, metrics, entry, groups, std::move(kernel));
     } else if (plan_candidate.coefficient_points() && !local_split) {
         add_coefficient_plan(compiler, full, shape, plan_candidate, deadline, metrics, entry, groups, std::move(kernel));
@@ -578,6 +693,62 @@ void ExecutionPlan::load_transforms(const Compiler& compiler, std::string_view s
     metrics.transforms_module_ns = elapsed_ns(started);
     metrics.transforms.binary.clear();
     metrics.plan_key = fingerprint(candidate.json() + ":" + metrics.build.key + ":" + metrics.transforms.key);
+}
+
+void ExecutionPlan::add_packed_gemm(const Compiler& compiler, Shape full, Shape leaf, Candidate candidate,
+                                    Deadline deadline, BuildMetrics& metrics, ze_group_count_t groups,
+                                    Kernel product) {
+    const bool xmx = candidate.xmx_gemm();
+    const bool guarded = candidate.guarded_xmx();
+    const bool local_guards = candidate.tile_guard_xmx();
+    const PackedGemmLayout layout(leaf, candidate);
+    const auto path = fs::path(GEMM_SOURCE_DIR) / "kernels" /
+                      (xmx ? "xmx_packed_pack.cl" : "packed_fp32_pack.cl");
+    auto source = read_file(path);
+    if (guarded) source += "\n" + read_file(path.parent_path() / "xmx_guarded_pack.cl");
+    if (local_guards) source += "\n" + read_file(path.parent_path() / "xmx_tileguard_pack.cl");
+    load_transforms(compiler, source, full.text() + ":" + std::string(candidate.algorithm()),
+                    packed_defines(full, leaf, candidate), candidate, deadline, metrics);
+
+    const auto start = Clock::now();
+    scratch_.emplace(runtime_.context(), runtime_.device(), metrics.scratch_bytes, AllocationKind::device,
+                     candidate.scratch_alignment ? candidate.scratch_alignment : 64);
+    auto* a = static_cast<uint32_t*>(scratch_->data());
+    auto* b = a + layout.planes * layout.plane_a;
+    const auto& limits = runtime_.device().compute;
+    const uint32_t workitems = std::min({128U, limits.maxGroupSizeX, limits.maxTotalGroupSize});
+    if (!workitems) throw std::invalid_argument("device does not support the packing workgroup");
+    const auto elements = std::max(layout.plane_a, multiply(leaf.m, leaf.p) / (xmx ? 2 : 1));
+    const auto blocks = local_guards ? guard_blocks(leaf, layout) : elements / workitems + (elements % workitems != 0);
+    if (blocks > limits.maxGroupCountX)
+        throw std::invalid_argument("packed GEMM transform exceeds the device dispatch limit");
+    const auto pack_entry = local_guards ? "pack_xmx_tileguard" : guarded ? "pack_xmx_guarded" :
+                            xmx ? "pack_xmx" : "pack_fp32";
+    auto pack = create_kernel(transform_module_, pack_entry);
+    check(zeKernelSetGroupSize(pack.get(), workitems, 1, 1), "zeKernelSetGroupSize(pack GEMM)");
+    argument(pack, 0, workspace_.device_a());
+    argument(pack, 1, workspace_.device_b());
+    argument(pack, 2, a);
+    argument(pack, 3, b);
+    if (guarded) {
+        auto* flag = b + layout.planes * layout.plane_b;
+        if (!local_guards) {
+            auto reset = create_kernel(transform_module_, "reset_xmx_guard");
+            check(zeKernelSetGroupSize(reset.get(), 1, 1, 1), "zeKernelSetGroupSize(reset XMX guard)");
+            argument(reset, 0, flag);
+            dispatches_.push_back({std::move(reset), {1, 1, 1}, Phase::transform});
+        }
+        argument(pack, 4, flag);
+        argument(product, 3, workspace_.device_a());
+        argument(product, 4, workspace_.device_b());
+        argument(product, 5, flag);
+    }
+    dispatches_.push_back({std::move(pack), {static_cast<uint32_t>(blocks), 1, 1}, Phase::transform});
+    argument(product, 0, layout.plane_a ? static_cast<void*>(a) : workspace_.device_a());
+    argument(product, 1, b);
+    argument(product, 2, workspace_.device_c());
+    dispatches_.push_back({std::move(product), groups, Phase::product});
+    metrics.setup_ns += elapsed_ns(start);
 }
 
 void ExecutionPlan::add_coefficient_plan(const Compiler& compiler, Shape full, Shape leaf, Candidate candidate,
@@ -882,6 +1053,28 @@ double ExecutionPlan::end_to_end() const {
     workspace_.upload();
     execute();
     workspace_.download();
+    return elapsed_ns(start);
+}
+
+void ExecutionPlan::prepare_fused_transfers() {
+    if (fused_transfers_.get()) return;
+    auto list = runtime_.list(relaxed_ ? ZE_COMMAND_LIST_FLAG_RELAXED_ORDERING : 0);
+    workspace_.append_upload(list);
+    barrier(list);
+    for (const auto& step : dispatches_) {
+        launch(list, step.kernel, step.groups);
+        if (step.fence) barrier(list);
+    }
+    if (!dispatches_.back().fence) barrier(list);
+    workspace_.append_download(list);
+    close(list);
+    fused_transfers_ = std::move(list);
+}
+
+double ExecutionPlan::fused_end_to_end() const {
+    if (!fused_transfers_.get()) throw std::logic_error("fused transfers must be recorded before execution");
+    const auto start = Clock::now();
+    runtime_.submit(fused_transfers_);
     return elapsed_ns(start);
 }
 

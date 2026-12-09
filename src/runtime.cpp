@@ -190,7 +190,7 @@ std::string Device::json() const {
 }
 
 
-Buffer::Buffer(ze_context_handle_t context, const Device& device, size_t size, AllocationKind kind)
+Buffer::Buffer(ze_context_handle_t context, const Device& device, size_t size, AllocationKind kind, size_t alignment)
     : context_(context), size_(size) {
     if (!size || size > device.properties.maxMemAllocSize)
         throw std::invalid_argument("buffer size exceeds Level Zero allocation limit");
@@ -200,16 +200,20 @@ Buffer::Buffer(ze_context_handle_t context, const Device& device, size_t size, A
     local.stype = ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC;
     switch (kind) {
     case AllocationKind::host:
-        check(zeMemAllocHost(context, &host, size, 64, &ptr_), "zeMemAllocHost");
+        check(zeMemAllocHost(context, &host, size, alignment, &ptr_), "zeMemAllocHost");
         break;
     case AllocationKind::device:
-        check(zeMemAllocDevice(context, &local, size, 64, device.handle, &ptr_), "zeMemAllocDevice");
+        check(zeMemAllocDevice(context, &local, size, alignment, device.handle, &ptr_), "zeMemAllocDevice");
         break;
     case AllocationKind::shared:
         if (!(device.access.sharedSingleDeviceAllocCapabilities & ZE_MEMORY_ACCESS_CAP_FLAG_RW))
             throw std::runtime_error("GPU does not report read/write access to shared allocations");
-        check(zeMemAllocShared(context, &local, &host, size, 64, device.handle, &ptr_), "zeMemAllocShared");
+        check(zeMemAllocShared(context, &local, &host, size, alignment, device.handle, &ptr_), "zeMemAllocShared");
         break;
+    }
+    if (alignment > 64 && reinterpret_cast<uintptr_t>(ptr_) % alignment != 0) {
+        check(zeMemFree(context_, ptr_), "zeMemFree(misaligned allocation)");
+        throw std::runtime_error("Level Zero allocation did not meet the requested alignment");
     }
 }
 
@@ -220,7 +224,7 @@ Buffer::~Buffer() {
         std::fprintf(stderr, "zeMemFree returned 0x%x\n", static_cast<unsigned>(result));
 }
 
-Runtime::Runtime(const Device& device) : device_(device) {
+Runtime::Runtime(const Device& device, SubmissionMode submission) : device_(device) {
     ze_context_desc_t context_desc{};
     context_desc.stype = ZE_STRUCTURE_TYPE_CONTEXT_DESC;
     check(zeContextCreate(device.driver, &context_desc, context_.put()), "zeContextCreate");
@@ -230,6 +234,17 @@ Runtime::Runtime(const Device& device) : device_(device) {
     queue_desc.index = 0;
     queue_desc.mode = ZE_COMMAND_QUEUE_MODE_ASYNCHRONOUS;
     queue_desc.priority = ZE_COMMAND_QUEUE_PRIORITY_NORMAL;
+    if (submission == SubmissionMode::immediate) {
+#ifdef GEMM_HAS_IMMEDIATE_SUBMIT
+        if (device.api < ZE_MAKE_VERSION(1, 16))
+            throw Unavailable("immediate append of closed command lists requires Level Zero 1.16");
+        check(zeCommandListCreateImmediate(context(), device.handle, &queue_desc, immediate_.put()),
+              "zeCommandListCreateImmediate");
+        return;
+#else
+        throw Unavailable("the installed Level Zero headers and loader lack immediate command list append support");
+#endif
+    }
     check(zeCommandQueueCreate(context(), device.handle, &queue_desc, queue_.put()), "zeCommandQueueCreate");
 }
 
@@ -248,17 +263,29 @@ List Runtime::list(ze_command_list_flags_t flags) const {
 void Runtime::submit(const List& list) const {
     check_cancelled();
     auto handle = list.get();
-    check(zeCommandQueueExecuteCommandLists(queue_.get(), 1, &handle, nullptr), "zeCommandQueueExecuteCommandLists");
-    const auto result = zeCommandQueueSynchronize(queue_.get(), 5'000'000'000);
+#ifdef GEMM_HAS_IMMEDIATE_SUBMIT
+    if (immediate_.get())
+        check(zeCommandListImmediateAppendCommandListsWithParameters(immediate_.get(), 1, &handle, nullptr, nullptr, 0, nullptr),
+              "zeCommandListImmediateAppendCommandListsWithParameters");
+    else
+#endif
+        check(zeCommandQueueExecuteCommandLists(queue_.get(), 1, &handle, nullptr), "zeCommandQueueExecuteCommandLists");
+    const auto synchronize = [this](uint64_t timeout) {
+#ifdef GEMM_HAS_IMMEDIATE_SUBMIT
+        if (immediate_.get()) return zeCommandListHostSynchronize(immediate_.get(), timeout);
+#endif
+        return zeCommandQueueSynchronize(queue_.get(), timeout);
+    };
+    const auto result = synchronize(5'000'000'000);
     if (result == ZE_RESULT_NOT_READY) {
-        const auto drain = zeCommandQueueSynchronize(queue_.get(), 1'000'000'000);
+        const auto drain = synchronize(1'000'000'000);
         if (drain != ZE_RESULT_SUCCESS && drain != ZE_RESULT_ERROR_DEVICE_LOST) {
             // In-flight commands still own these resources. Report the failure and exit the process.
             queue_stuck.store(true, std::memory_order_relaxed);
-            throw ZeError(result, "zeCommandQueueSynchronize timed out and queue did not drain");
+            throw ZeError(result, "Level Zero submission timed out and did not drain");
         }
     }
-    check(result, "zeCommandQueueSynchronize");
+    check(result, immediate_.get() ? "zeCommandListHostSynchronize" : "zeCommandQueueSynchronize");
 }
 
 Module Runtime::module(std::string_view binary, std::string& build_log, ze_module_format_t format) const {

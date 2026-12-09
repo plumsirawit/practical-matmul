@@ -1,0 +1,64 @@
+guard admit_mib=1640 available_mib=5952 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+tuning_preliminary 1000,1300,1700 naive 16x8 median=14045.3 us
+tuning_preliminary 1000,1300,1700 tiled 8x8 unroll=1 median=19046.1 us
+tuning_preliminary 1000,1300,1700 tiled 16x16 unroll=1 median=14621.9 us
+tuning_preliminary 1000,1300,1700 tiled 32x32 unroll=1 median=12825.9 us
+tuning_preliminary 1000,1300,1700 tiled 8x8 unroll=4 median=14978.2 us
+tuning_preliminary 1000,1300,1700 tiled 16x16 unroll=4 median=10277 us
+tuning_preliminary 1000,1300,1700 tiled 32x32 unroll=4 median=8493.96 us
+tuning_preliminary 1000,1300,1700 block_io_store 16x1 unroll=16 k=16 per-item=8x2 median=1565.18 us
+tuning_preliminary 1000,1300,1700 block_io_store 16x4 unroll=16 k=16 per-item=16x1 median=1534.51 us
+tuning_preliminary 1000,1300,1700 block_io_store 16x2 unroll=16 k=16 per-item=8x1 median=1897.31 us
+tuning_preliminary 1000,1300,1700 block_io_store 16x4 unroll=16 k=16 per-item=8x2 median=1441.46 us
+tuning_preliminary 1000,1300,1700 block_io_store 16x2 unroll=16 k=16 per-item=8x2 median=1610 us
+tuning_preliminary 1000,1300,1700 block_io_store 16x2 unroll=16 k=16 per-item=4x2 median=2426.37 us
+tuning_preliminary 1000,1300,1700 block_io_store 16x4 unroll=16 k=16 per-item=8x4 median=1675.07 us
+tuning_preliminary 1000,1300,1700 block_io_store 16x8 unroll=16 k=16 per-item=16x1 median=1699.95 us
+tuning_preliminary 1000,1300,1700 block_advanced 16x1 unroll=16 k=16 per-item=8x2 serial grf=0 median=1616.9 us
+tuning_preliminary 1000,1300,1700 block_advanced 16x1 unroll=32 k=32 per-item=8x2 serial grf=0 median=1957 us
+tuning_preliminary 1000,1300,1700 block_advanced 16x4 unroll=16 k=16 per-item=16x1 serial grf=0 median=1375.4 us
+tuning_preliminary 1000,1300,1700 block_advanced 16x4 unroll=32 k=32 per-item=16x1 serial grf=0 median=1410.47 us
+tuning_preliminary 1000,1300,1700 block_advanced 16x2 unroll=16 k=16 per-item=8x1 serial grf=0 median=1911.57 us
+tuning_preliminary 1000,1300,1700 block_advanced 16x2 unroll=32 k=32 per-item=8x1 serial grf=0 median=1727.77 us
+tuning_preliminary 1000,1300,1700 block_advanced 16x4 unroll=16 k=16 per-item=8x2 serial grf=0 median=1474.83 us
+tuning_preliminary 1000,1300,1700 block_advanced 16x4 unroll=32 k=32 per-item=8x2 serial grf=0 median=1591.37 us
+tuning_preliminary 1000,1300,1700 block_advanced 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 median=1554.23 us
+tuning_preliminary 1000,1300,1700 block_advanced 16x2 unroll=32 k=32 per-item=8x2 serial grf=0 median=1560.77 us
+tuning_preliminary 1000,1300,1700 block_advanced 16x2 unroll=16 k=16 per-item=4x2 serial grf=0 median=2343.12 us
+tuning_interleaved 1000,1300,1700 naive 16x8 median=14063 us
+tuning_interleaved 1000,1300,1700 tiled 8x8 unroll=1 median=20047.4 us
+tuning_interleaved 1000,1300,1700 tiled 16x16 unroll=1 median=14947.2 us
+tuning_interleaved 1000,1300,1700 tiled 32x32 unroll=1 median=13663.2 us
+tuning_interleaved 1000,1300,1700 tiled 8x8 unroll=4 median=15143.9 us
+tuning_interleaved 1000,1300,1700 tiled 16x16 unroll=4 median=10526 us
+tuning_interleaved 1000,1300,1700 tiled 32x32 unroll=4 median=8002.13 us
+tuning_interleaved 1000,1300,1700 block_io_store 16x1 unroll=16 k=16 per-item=8x2 median=1576.79 us
+tuning_interleaved 1000,1300,1700 block_io_store 16x4 unroll=16 k=16 per-item=16x1 median=1358.18 us
+tuning_interleaved 1000,1300,1700 block_io_store 16x2 unroll=16 k=16 per-item=8x1 median=1898.68 us
+tuning_interleaved 1000,1300,1700 block_io_store 16x4 unroll=16 k=16 per-item=8x2 median=1452.22 us
+tuning_interleaved 1000,1300,1700 block_io_store 16x2 unroll=16 k=16 per-item=8x2 median=1479.09 us
+tuning_interleaved 1000,1300,1700 block_io_store 16x2 unroll=16 k=16 per-item=4x2 median=2189.57 us
+tuning_interleaved 1000,1300,1700 block_io_store 16x4 unroll=16 k=16 per-item=8x4 median=1353.56 us
+tuning_interleaved 1000,1300,1700 block_io_store 16x8 unroll=16 k=16 per-item=16x1 median=1343.93 us
+tuning_interleaved 1000,1300,1700 block_advanced 16x1 unroll=16 k=16 per-item=8x2 serial grf=0 median=1569.39 us
+tuning_interleaved 1000,1300,1700 block_advanced 16x1 unroll=32 k=32 per-item=8x2 serial grf=0 median=1729.86 us
+tuning_interleaved 1000,1300,1700 block_advanced 16x4 unroll=16 k=16 per-item=16x1 serial grf=0 median=1374.89 us
+tuning_interleaved 1000,1300,1700 block_advanced 16x4 unroll=32 k=32 per-item=16x1 serial grf=0 median=1320.67 us
+tuning_interleaved 1000,1300,1700 block_advanced 16x2 unroll=16 k=16 per-item=8x1 serial grf=0 median=1900.18 us
+tuning_interleaved 1000,1300,1700 block_advanced 16x2 unroll=32 k=32 per-item=8x1 serial grf=0 median=1669.69 us
+tuning_interleaved 1000,1300,1700 block_advanced 16x4 unroll=16 k=16 per-item=8x2 serial grf=0 median=1448.6 us
+tuning_interleaved 1000,1300,1700 block_advanced 16x4 unroll=32 k=32 per-item=8x2 serial grf=0 median=1375.27 us
+tuning_interleaved 1000,1300,1700 block_advanced 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 median=1463.49 us
+tuning_interleaved 1000,1300,1700 block_advanced 16x2 unroll=32 k=32 per-item=8x2 serial grf=0 median=1367.64 us
+tuning_interleaved 1000,1300,1700 block_advanced 16x2 unroll=16 k=16 per-item=4x2 serial grf=0 median=2219.31 us
+tuning_ranking 1000,1300,1700 block_advanced 16x4 unroll=32 k=32 per-item=16x1 serial grf=0 median=1321.27 us
+tuning_ranking 1000,1300,1700 block_io_store 16x8 unroll=16 k=16 per-item=16x1 median=1347.99 us
+tuning_ranking 1000,1300,1700 block_io_store 16x4 unroll=16 k=16 per-item=8x4 median=1349.29 us
+tuning_ranking 1000,1300,1700 naive 16x8 median=13991.3 us
+validation 1000,1300,1700 block_advanced 16x4 unroll=32 k=32 per-item=16x1 serial grf=0 median=1319.84 us
+validation 1000,1300,1700 block_io_store 16x8 unroll=16 k=16 per-item=16x1 median=1336.55 us
+validation 1000,1300,1700 block_io_store 16x4 unroll=16 k=16 per-item=8x4 median=1348.49 us
+validation 1000,1300,1700 naive 16x8 median=13219.2 us
+selection 1000,1300,1700 block_advanced 16x4 unroll=32 k=32 per-item=16x1 serial grf=0 median=1319.84 us
+saved results/autoresearch/2026-12-09/rectangular/classical.plan
+guard min_available_mib=5684 exit=0

@@ -85,3 +85,7 @@ The panel Strassen and Winograd plans still use seven half-order products. The p
 ## Milestone 6 autoresearch pilot
 
 `tune --adaptive` searches trusted classical configurations using measured feedback. A follow-up can submit a bounded `--recipe-file`, and `--feedback` exports tuning observations for the proposer. The evaluator checks finalists against independent FP32 references before saving replayable plans. [Pilot results, recipe format, and replay](results/milestone-6/README.md)
+
+## Intel Arc XMX and submission experiments
+
+The opt-in packed plans compare native FP32 packing with XMX matrix instructions that split FP32 operands into FP16 or BF16 components. The guarded FP16 plans can use native FP32 FMA for wider inputs. Replayable plans and matched oneDNN and oneMKL runs cover resident GEMM and a single-submit host-to-host path. [Results, numerical checks, and reproduction commands](results/autoresearch/2026-12-09/README.md)

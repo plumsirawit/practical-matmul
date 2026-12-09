@@ -1,0 +1,5 @@
+guard admit_mib=1300 available_mib=6249 deadline_epoch=1796840325 allowed_cpus=[0, 1, 2, 3, 4, 5, 6] spare_cpu=7
+candidate_build 4096,4096,4096 xmx_fp16x3 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256
+candidate_build 4096,4096,4096 xmx_fp16x3_guarded 16x4 unroll=16 k=16 per-item=16x4 prefetch grf=256
+candidate_build 4096,4096,4096 xmx_fp16x3_guarded 16x4 unroll=16 k=16 per-item=16x2 prefetch grf=256
+guard min_available_mib=5852 exit=0
