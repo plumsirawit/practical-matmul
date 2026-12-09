@@ -17,7 +17,8 @@ find_library(IGC_LIBRARY NAMES igc libigc.so.2)
 find_library(IGC_FRONTEND_LIBRARY NAMES igdfcl libigdfcl.so.2)
 find_library(OPENCL_CLANG_LIBRARY NAMES opencl-clang)
 file(GLOB PLATFORM_SOURCES CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
-    src/*.cpp include/gemm/*.hpp kernels/*.cl baselines/*.cpp baselines/CMakeLists.txt)
+    src/*.cpp include/gemm/*.hpp kernels/*.cl baselines/*.cpp baselines/CMakeLists.txt
+    pytorch/*.cpp pytorch/CMakeLists.txt)
 list(APPEND PLATFORM_SOURCES CMakeLists.txt benchmarks/shapes.csv)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${PLATFORM_SOURCES})
 foreach(source IN LISTS PLATFORM_SOURCES)
@@ -72,6 +73,11 @@ include(CTest)
 option(GEMM_BUILD_BASELINES "Build optional oneMKL and oneDNN GPU comparisons" OFF)
 if(GEMM_BUILD_BASELINES)
     add_subdirectory(baselines)
+endif()
+
+option(GEMM_BUILD_TORCH_XPU "Build an opt-in operator for the installed PyTorch XPU" OFF)
+if(GEMM_BUILD_TORCH_XPU)
+    add_subdirectory(pytorch)
 endif()
 
 if(BUILD_TESTING)

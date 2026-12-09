@@ -121,11 +121,21 @@ struct PlanTime {
     double host_ns, span_ns, transform_ns, products_ns, recombine_ns;
 };
 
+struct DeviceMatrices {
+    const float* a;
+    const float* b;
+    float* c;
+};
+
 class ExecutionPlan {
 public:
     ExecutionPlan(const Runtime& runtime, const Workspace& workspace, const Compiler& compiler,
                   Shape shape, Candidate candidate, Deadline deadline, BuildMetrics& metrics, size_t scratch_limit = 0);
+    ExecutionPlan(const Runtime& runtime, const Compiler& compiler, Shape shape, Candidate candidate,
+                  Deadline deadline, BuildMetrics& metrics, size_t scratch_limit);
     void execute() const;
+    // The caller owns the matrices and serializes calls. Their device work must already be complete.
+    void execute(DeviceMatrices matrices);
     double resident() const;
     double end_to_end() const;
     void prepare_fused_transfers();
@@ -133,6 +143,10 @@ public:
     std::vector<KernelTime> profile(size_t repeats) const;
     std::vector<PlanTime> profile_plan(size_t repeats) const;
 private:
+    ExecutionPlan(const Runtime& runtime, const Workspace* workspace, const Compiler& compiler,
+                  Shape shape, Candidate candidate, Deadline deadline, BuildMetrics& metrics, size_t scratch_limit);
+    void record_dispatches(const List& list) const;
+    void bind_guarded_matrices(DeviceMatrices matrices) const;
     enum class Phase { transform, product, recombine };
     struct Dispatch {
         Kernel kernel;
@@ -155,7 +169,7 @@ private:
                          std::string_view flags, Candidate candidate, Deadline deadline, BuildMetrics& metrics);
 
     const Runtime& runtime_;
-    const Workspace& workspace_;
+    const Workspace* workspace_;
     std::optional<Buffer> scratch_;
     Module module_, transform_module_;
     std::vector<Dispatch> dispatches_;

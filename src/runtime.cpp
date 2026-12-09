@@ -228,24 +228,34 @@ Runtime::Runtime(const Device& device, SubmissionMode submission) : device_(devi
     ze_context_desc_t context_desc{};
     context_desc.stype = ZE_STRUCTURE_TYPE_CONTEXT_DESC;
     check(zeContextCreate(device.driver, &context_desc, context_.put()), "zeContextCreate");
+    create_submission(submission);
+}
+
+Runtime::Runtime(const Device& device, ze_context_handle_t borrowed_context)
+    : device_(device), borrowed_context_(borrowed_context) {
+    if (!borrowed_context_) throw std::invalid_argument("borrowed Level Zero context is null");
+    create_submission(SubmissionMode::queued);
+}
+
+void Runtime::create_submission(SubmissionMode submission) {
     ze_command_queue_desc_t queue_desc{};
     queue_desc.stype = ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC;
-    queue_desc.ordinal = device.queue_ordinal;
+    queue_desc.ordinal = device_.queue_ordinal;
     queue_desc.index = 0;
     queue_desc.mode = ZE_COMMAND_QUEUE_MODE_ASYNCHRONOUS;
     queue_desc.priority = ZE_COMMAND_QUEUE_PRIORITY_NORMAL;
     if (submission == SubmissionMode::immediate) {
 #ifdef GEMM_HAS_IMMEDIATE_SUBMIT
-        if (device.api < ZE_MAKE_VERSION(1, 16))
+        if (device_.api < ZE_MAKE_VERSION(1, 16))
             throw Unavailable("immediate append of closed command lists requires Level Zero 1.16");
-        check(zeCommandListCreateImmediate(context(), device.handle, &queue_desc, immediate_.put()),
+        check(zeCommandListCreateImmediate(context(), device_.handle, &queue_desc, immediate_.put()),
               "zeCommandListCreateImmediate");
         return;
 #else
         throw Unavailable("the installed Level Zero headers and loader lack immediate command list append support");
 #endif
     }
-    check(zeCommandQueueCreate(context(), device.handle, &queue_desc, queue_.put()), "zeCommandQueueCreate");
+    check(zeCommandQueueCreate(context(), device_.handle, &queue_desc, queue_.put()), "zeCommandQueueCreate");
 }
 
 Buffer Runtime::allocate(size_t size, AllocationKind kind) const { return Buffer(context(), device_, size, kind); }

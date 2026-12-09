@@ -486,8 +486,19 @@ void Workspace::set_arguments(const Kernel& kernel) const {
 ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace& workspace, const Compiler& compiler,
                              Shape shape, Candidate candidate, Deadline deadline, BuildMetrics& metrics,
                              size_t scratch_limit)
+    : ExecutionPlan(runtime, &workspace, compiler, shape, candidate, deadline, metrics, scratch_limit) {}
+
+ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Compiler& compiler, Shape shape, Candidate candidate,
+                             Deadline deadline, BuildMetrics& metrics, size_t scratch_limit)
+    : ExecutionPlan(runtime, nullptr, compiler, shape, candidate, deadline, metrics, scratch_limit) {}
+
+ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace* workspace, const Compiler& compiler,
+                             Shape shape, Candidate candidate, Deadline deadline, BuildMetrics& metrics,
+                             size_t scratch_limit)
     : runtime_(runtime), workspace_(workspace) {
     candidate.validate();
+    if (!workspace_ && !candidate.guarded_xmx())
+        throw std::invalid_argument("external matrices require a guarded XMX plan");
     const Candidate plan_candidate = candidate;
     const Shape full = shape;
     const bool local = candidate.local_output();
@@ -663,19 +674,16 @@ ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace& workspace,
     } else if (plan_candidate.decomposed() && !local_split) {
         add_strassen(compiler, full, shape, plan_candidate, deadline, metrics, entry, groups, std::move(kernel));
     } else {
-        workspace.set_arguments(kernel);
+        workspace_->set_arguments(kernel);
         dispatches_.push_back({std::move(kernel), groups, Phase::product});
     }
     const auto list_start = Clock::now();
-    dispatch_ = runtime.list(relaxed_ ? ZE_COMMAND_LIST_FLAG_RELAXED_ORDERING : 0);
-    for (const auto& step : dispatches_) {
-        launch(dispatch_, step.kernel, step.groups);
-        if (step.fence) {
-            barrier(dispatch_);
-            ++metrics.barrier_count;
-        }
+    if (workspace_) {
+        dispatch_ = runtime.list(relaxed_ ? ZE_COMMAND_LIST_FLAG_RELAXED_ORDERING : 0);
+        record_dispatches(dispatch_);
+        close(dispatch_);
     }
-    close(dispatch_);
+    metrics.barrier_count = std::ranges::count(dispatches_, true, &Dispatch::fence);
     metrics.dispatch_count = dispatches_.size();
     metrics.setup_ns += elapsed_ns(list_start);
 }
@@ -726,8 +734,6 @@ void ExecutionPlan::add_packed_gemm(const Compiler& compiler, Shape full, Shape 
                             xmx ? "pack_xmx" : "pack_fp32";
     auto pack = create_kernel(transform_module_, pack_entry);
     check(zeKernelSetGroupSize(pack.get(), workitems, 1, 1), "zeKernelSetGroupSize(pack GEMM)");
-    argument(pack, 0, workspace_.device_a());
-    argument(pack, 1, workspace_.device_b());
     argument(pack, 2, a);
     argument(pack, 3, b);
     if (guarded) {
@@ -739,15 +745,20 @@ void ExecutionPlan::add_packed_gemm(const Compiler& compiler, Shape full, Shape 
             dispatches_.push_back({std::move(reset), {1, 1, 1}, Phase::transform});
         }
         argument(pack, 4, flag);
-        argument(product, 3, workspace_.device_a());
-        argument(product, 4, workspace_.device_b());
         argument(product, 5, flag);
     }
+    if (!guarded) {
+        argument(pack, 0, workspace_->device_a());
+        argument(pack, 1, workspace_->device_b());
+        argument(product, 2, workspace_->device_c());
+    }
     dispatches_.push_back({std::move(pack), {static_cast<uint32_t>(blocks), 1, 1}, Phase::transform});
-    argument(product, 0, layout.plane_a ? static_cast<void*>(a) : workspace_.device_a());
+    argument(product, 0, layout.plane_a ? static_cast<void*>(a) : workspace_->device_a());
     argument(product, 1, b);
-    argument(product, 2, workspace_.device_c());
     dispatches_.push_back({std::move(product), groups, Phase::product});
+    if (guarded && workspace_)
+        bind_guarded_matrices({static_cast<float*>(workspace_->device_a()), static_cast<float*>(workspace_->device_b()),
+                               static_cast<float*>(workspace_->device_c())});
     metrics.setup_ns += elapsed_ns(start);
 }
 
@@ -783,8 +794,8 @@ void ExecutionPlan::add_coefficient_plan(const Compiler& compiler, Shape full, S
     auto* products = b + points * stride.b;
     auto pack = create_kernel(transform_module_, "pack_middle");
     check(zeKernelSetGroupSize(pack.get(), group, 1, 1), "zeKernelSetGroupSize(coefficient packing)");
-    argument(pack, 0, workspace_.device_a());
-    argument(pack, 1, workspace_.device_b());
+    argument(pack, 0, workspace_->device_a());
+    argument(pack, 1, workspace_->device_b());
     argument(pack, 2, a);
     dispatches_.push_back({std::move(pack), groups(std::max(sizes.a, sizes.b)), Phase::transform});
 
@@ -800,7 +811,7 @@ void ExecutionPlan::add_coefficient_plan(const Compiler& compiler, Shape full, S
     auto project = create_kernel(transform_module_, "project_middle");
     check(zeKernelSetGroupSize(project.get(), group, 1, 1), "zeKernelSetGroupSize(coefficient projection)");
     argument(project, 0, products);
-    argument(project, 1, workspace_.device_c());
+    argument(project, 1, workspace_->device_c());
     dispatches_.push_back({std::move(project), groups(sizes.c), Phase::recombine});
     metrics.setup_ns += elapsed_ns(started);
 }
@@ -859,8 +870,8 @@ void ExecutionPlan::add_product_panels(const Compiler& compiler, Shape full, Sha
     const auto pack = [&](uint32_t first_row) {
         auto kernel = create_kernel(transform_module_, "strassen_panel_pack");
         check(zeKernelSetGroupSize(kernel.get(), tx, ty, 1), "zeKernelSetGroupSize(panel pack)");
-        argument(kernel, 0, workspace_.device_a());
-        argument(kernel, 1, workspace_.device_b());
+        argument(kernel, 0, workspace_->device_a());
+        argument(kernel, 1, workspace_->device_b());
         argument(kernel, 2, a);
         argument(kernel, 3, first_row);
         const auto dispatch_grid = first_row ? groups(panel.n, panel.m)
@@ -882,7 +893,7 @@ void ExecutionPlan::add_product_panels(const Compiler& compiler, Shape full, Sha
         auto kernel = create_kernel(transform_module_, grid ? "strassen_grid_recombine" : "strassen_panel_recombine");
         check(zeKernelSetGroupSize(kernel.get(), tx, ty, 1), "zeKernelSetGroupSize(panel recombine)");
         argument(kernel, 0, c);
-        argument(kernel, 1, workspace_.device_c());
+        argument(kernel, 1, workspace_->device_c());
         argument(kernel, 2, row);
         if (grid) argument(kernel, 3, col);
         dispatches_.push_back({std::move(kernel), output_grid, Phase::recombine});
@@ -894,13 +905,13 @@ void ExecutionPlan::add_product_panels(const Compiler& compiler, Shape full, Sha
     if (grid) {
         auto pack_a = create_kernel(transform_module_, "strassen_grid_pack_a");
         check(zeKernelSetGroupSize(pack_a.get(), tx, ty, 1), "zeKernelSetGroupSize(grid pack A)");
-        argument(pack_a, 0, workspace_.device_a());
+        argument(pack_a, 0, workspace_->device_a());
         argument(pack_a, 1, a);
         dispatches_.push_back({std::move(pack_a), groups(packed_n, panel.m), Phase::transform, false});
         for (uint32_t col = 0; col < half_p; col += panel.p) {
             auto pack_b = create_kernel(transform_module_, "strassen_grid_pack_b");
             check(zeKernelSetGroupSize(pack_b.get(), tx, ty, 1), "zeKernelSetGroupSize(grid pack B)");
-            argument(pack_b, 0, workspace_.device_b());
+            argument(pack_b, 0, workspace_->device_b());
             argument(pack_b, 1, b);
             argument(pack_b, 2, col);
             dispatches_.push_back({std::move(pack_b), groups(panel.m, panel.p), Phase::transform});
@@ -930,7 +941,7 @@ void ExecutionPlan::add_strassen(const Compiler& compiler, Shape full, Shape hal
     const bool generated = winograd || combined || candidate.kind == PlanKind::strassen_vector;
     const uint32_t vector_width = generated && full.m % 8 == 0 && full.p % 8 == 0 ? 4 : 1;
     if (candidate.kind == PlanKind::strassen_local) {
-        workspace_.set_arguments(first_product);
+        workspace_->set_arguments(first_product);
         dispatches_.push_back({std::move(first_product), product_groups, Phase::product});
         return;
     }
@@ -988,8 +999,8 @@ void ExecutionPlan::add_strassen(const Compiler& compiler, Shape full, Shape hal
     auto prepare_pack = [&](const char* name) {
         auto kernel = create_kernel(transform_module_, name);
         check(zeKernelSetGroupSize(kernel.get(), tx, ty, 1), "zeKernelSetGroupSize(Strassen pack)");
-        argument(kernel, 0, workspace_.device_a());
-        argument(kernel, 1, workspace_.device_b());
+        argument(kernel, 0, workspace_->device_a());
+        argument(kernel, 1, workspace_->device_b());
         argument(kernel, 2, scratch);
         if (!generated) argument(kernel, 3, static_cast<uint64_t>(stride.c));
         dispatches_.push_back({std::move(kernel), tiles(std::max(half.n, half.m), std::max(half.m, half.p)),
@@ -1002,7 +1013,7 @@ void ExecutionPlan::add_strassen(const Compiler& compiler, Shape full, Shape hal
             products += 5 * (stride.a + stride.b);
         }
         if (candidate.local_output()) {
-            workspace_.set_arguments(first_product);
+            workspace_->set_arguments(first_product);
             argument(first_product, 3, scratch);
             dispatches_.push_back({std::move(first_product), product_groups, Phase::product});
             metrics.setup_ns += elapsed_ns(setup_started);
@@ -1011,8 +1022,8 @@ void ExecutionPlan::add_strassen(const Compiler& compiler, Shape full, Shape hal
         product_groups.groupCountZ = 7;
         if (product_groups.groupCountZ > limits.maxGroupCountZ)
             throw std::invalid_argument("Strassen product batch exceeds device Z dispatch limit");
-        argument(first_product, 0, workspace_.device_a());
-        argument(first_product, 1, workspace_.device_b());
+        argument(first_product, 0, workspace_->device_a());
+        argument(first_product, 1, workspace_->device_b());
         argument(first_product, 2, scratch);
         dispatches_.push_back({std::move(first_product), product_groups, Phase::product});
     } else {
@@ -1033,13 +1044,44 @@ void ExecutionPlan::add_strassen(const Compiler& compiler, Shape full, Shape hal
     auto kernel = create_kernel(transform_module_, generated ? "algebra_recombine" : "strassen_recombine");
     check(zeKernelSetGroupSize(kernel.get(), tx, ty, 1), "zeKernelSetGroupSize(Strassen recombine)");
     argument(kernel, 0, products);
-    argument(kernel, 1, workspace_.device_c());
+    argument(kernel, 1, workspace_->device_c());
     if (!generated) argument(kernel, 2, static_cast<uint64_t>(stride.c));
     dispatches_.push_back({std::move(kernel), transform_groups, Phase::recombine});
     metrics.setup_ns += elapsed_ns(setup_started);
 }
 
-void ExecutionPlan::execute() const { runtime_.submit(dispatch_); }
+void ExecutionPlan::record_dispatches(const List& list) const {
+    for (const auto& step : dispatches_) {
+        launch(list, step.kernel, step.groups);
+        if (step.fence) barrier(list);
+    }
+}
+
+void ExecutionPlan::bind_guarded_matrices(DeviceMatrices matrices) const {
+    const auto& pack = dispatches_[dispatches_.size() - 2].kernel;
+    const auto& product = dispatches_.back().kernel;
+    argument(pack, 0, matrices.a);
+    argument(pack, 1, matrices.b);
+    argument(product, 2, matrices.c);
+    argument(product, 3, matrices.a);
+    argument(product, 4, matrices.b);
+}
+
+void ExecutionPlan::execute() const {
+    if (!workspace_) throw std::logic_error("external matrix addresses are required");
+    runtime_.submit(dispatch_);
+}
+
+void ExecutionPlan::execute(DeviceMatrices matrices) {
+    if (workspace_ || !matrices.a || !matrices.b || !matrices.c)
+        throw std::invalid_argument("expected external device matrices for this plan");
+    if (dispatch_.get()) check(zeCommandListReset(dispatch_.get()), "zeCommandListReset");
+    else dispatch_ = runtime_.list();
+    bind_guarded_matrices(matrices);
+    record_dispatches(dispatch_);
+    close(dispatch_);
+    runtime_.submit(dispatch_);
+}
 
 double ExecutionPlan::resident() const {
     const auto start = Clock::now();
@@ -1048,25 +1090,23 @@ double ExecutionPlan::resident() const {
 }
 
 double ExecutionPlan::end_to_end() const {
-    if (workspace_.shared()) throw std::logic_error("staged-copy timing requires a device workspace");
+    if (!workspace_ || workspace_->shared()) throw std::logic_error("staged-copy timing requires a device workspace");
     const auto start = Clock::now();
-    workspace_.upload();
+    workspace_->upload();
     execute();
-    workspace_.download();
+    workspace_->download();
     return elapsed_ns(start);
 }
 
 void ExecutionPlan::prepare_fused_transfers() {
     if (fused_transfers_.get()) return;
+    if (!workspace_) throw std::logic_error("fused transfers require a device workspace");
     auto list = runtime_.list(relaxed_ ? ZE_COMMAND_LIST_FLAG_RELAXED_ORDERING : 0);
-    workspace_.append_upload(list);
+    workspace_->append_upload(list);
     barrier(list);
-    for (const auto& step : dispatches_) {
-        launch(list, step.kernel, step.groups);
-        if (step.fence) barrier(list);
-    }
+    record_dispatches(list);
     if (!dispatches_.back().fence) barrier(list);
-    workspace_.append_download(list);
+    workspace_->append_download(list);
     close(list);
     fused_transfers_ = std::move(list);
 }
@@ -1079,6 +1119,7 @@ double ExecutionPlan::fused_end_to_end() const {
 }
 
 std::vector<KernelTime> ExecutionPlan::profile(size_t repeats) const {
+    if (!workspace_) throw std::logic_error("profiling requires a device workspace");
     if (dispatches_.size() != 1) throw std::logic_error("kernel profiling requires a single dispatch");
     Timestamp timestamp(runtime_);
     auto list = runtime_.list();
@@ -1091,6 +1132,7 @@ std::vector<KernelTime> ExecutionPlan::profile(size_t repeats) const {
 }
 
 std::vector<PlanTime> ExecutionPlan::profile_plan(size_t repeats) const {
+    if (!workspace_) throw std::logic_error("profiling requires a device workspace");
     const auto bytes = multiply(add(dispatches_.size(), 1), sizeof(uint64_t));
     const auto gpu = runtime_.allocate(bytes);
     const auto host = runtime_.allocate(bytes, AllocationKind::host);

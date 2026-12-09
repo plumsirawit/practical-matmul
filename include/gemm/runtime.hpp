@@ -92,14 +92,17 @@ enum class SubmissionMode { queued, immediate };
 class Runtime {
 public:
     explicit Runtime(const Device& device, SubmissionMode submission = SubmissionMode::queued);
+    Runtime(const Device& device, ze_context_handle_t borrowed_context);
     Buffer allocate(size_t size, AllocationKind kind = AllocationKind::device) const;
     List list(ze_command_list_flags_t flags = 0) const;
     void submit(const List& list) const;
     Module module(std::string_view binary, std::string& build_log, ze_module_format_t format = ZE_MODULE_FORMAT_NATIVE) const;
     const Device& device() const { return device_; }
-    ze_context_handle_t context() const { return context_.get(); }
+    ze_context_handle_t context() const { return borrowed_context_ ? borrowed_context_ : context_.get(); }
 private:
+    void create_submission(SubmissionMode mode);
     const Device& device_;
+    ze_context_handle_t borrowed_context_{};
     UniqueZe<ze_context_handle_t, zeContextDestroy> context_;
     UniqueZe<ze_command_queue_handle_t, zeCommandQueueDestroy> queue_;
     List immediate_;
