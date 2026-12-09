@@ -1,0 +1,86 @@
+validation 513,257,519 winograd 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=0 median=157.031 us
+saved results/milestone-5/advanced/winograd-odd.plan
+
+strassen_grouped 512 --leaf-plan results/milestone-4/medium.plan
+validation 512,512,512 strassen_grouped 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=156.798 us
+saved results/milestone-5/advanced/strassen_grouped-512.plan
+
+strassen_vector 512 --leaf-plan results/milestone-4/medium.plan
+validation 512,512,512 strassen_vector 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=160.37 us
+saved results/milestone-5/advanced/strassen_vector-512.plan
+
+winograd 512 --leaf-plan results/milestone-4/medium.plan
+validation 512,512,512 winograd 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=171.249 us
+saved results/milestone-5/advanced/winograd-512.plan
+
+strassen_fused 512 --geometry 2,8,2 --tile 16 --schedule serial --grf 0
+validation 512,512,512 strassen_fused 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 median=192.52 us
+saved results/milestone-5/advanced/strassen_fused-512.plan
+
+strassen_hybrid 512 --geometry 1,8,2 --tile 16 --schedule pipeline --grf 0
+validation 512,512,512 strassen_hybrid 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=161.446 us
+saved results/milestone-5/advanced/strassen_hybrid-512.plan
+
+strassen_local 512 --geometry 1,8,2 --tile 16 --schedule pipeline --grf 256
+validation 512,512,512 strassen_local 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=256 median=192.942 us
+saved results/milestone-5/advanced/strassen_local-512.plan
+
+strassen_local_packed 512 --geometry 2,8,2 --tile 16 --schedule serial --grf 0
+validation 512,512,512 strassen_local_packed 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 median=142.549 us
+saved results/milestone-5/advanced/strassen_local_packed-512.plan
+
+strassen_grouped 1024 --leaf-plan results/milestone-4/square.plan
+validation 1024,1024,1024 strassen_grouped 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=1250.04 us
+saved results/milestone-5/advanced/strassen_grouped-1024.plan
+
+strassen_vector 1024 --leaf-plan results/milestone-4/square.plan
+validation 1024,1024,1024 strassen_vector 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=1259.31 us
+saved results/milestone-5/advanced/strassen_vector-1024.plan
+
+winograd 1024 --leaf-plan results/milestone-4/square.plan
+validation 1024,1024,1024 winograd 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=1262.31 us
+saved results/milestone-5/advanced/winograd-1024.plan
+
+strassen_fused 1024 --geometry 2,8,2 --tile 16 --schedule serial --grf 0
+validation 1024,1024,1024 strassen_fused 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 median=1222.53 us
+saved results/milestone-5/advanced/strassen_fused-1024.plan
+
+strassen_hybrid 1024 --geometry 1,8,2 --tile 16 --schedule pipeline --grf 0
+validation 1024,1024,1024 strassen_hybrid 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=1265.52 us
+saved results/milestone-5/advanced/strassen_hybrid-1024.plan
+
+strassen_local 1024 --geometry 1,8,2 --tile 16 --schedule pipeline --grf 256
+validation 1024,1024,1024 strassen_local 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=256 median=1045.16 us
+saved results/milestone-5/advanced/strassen_local-1024.plan
+
+strassen_local_packed 1024 --geometry 2,8,2 --tile 16 --schedule serial --grf 0
+validation 1024,1024,1024 strassen_local_packed 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 median=1259.82 us
+saved results/milestone-5/advanced/strassen_local_packed-1024.plan
+
+strassen_grouped 2048 --leaf-plan results/milestone-4/large.plan
+validation 2048,2048,2048 strassen_grouped 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=5229.37 us
+saved results/milestone-5/advanced/strassen_grouped-2048.plan
+
+strassen_vector 2048 --leaf-plan results/milestone-4/large.plan
+validation 2048,2048,2048 strassen_vector 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=5197.02 us
+saved results/milestone-5/advanced/strassen_vector-2048.plan
+
+winograd 2048 --leaf-plan results/milestone-4/large.plan
+validation 2048,2048,2048 winograd 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=5201.65 us
+saved results/milestone-5/advanced/winograd-2048.plan
+
+strassen_fused 2048 --geometry 2,8,2 --tile 16 --schedule serial --grf 0
+validation 2048,2048,2048 strassen_fused 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 median=6507.53 us
+saved results/milestone-5/advanced/strassen_fused-2048.plan
+
+strassen_hybrid 2048 --geometry 1,8,2 --tile 16 --schedule pipeline --grf 0
+validation 2048,2048,2048 strassen_hybrid 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=5685.45 us
+saved results/milestone-5/advanced/strassen_hybrid-2048.plan
+
+strassen_local 2048 --geometry 1,8,2 --tile 16 --schedule pipeline --grf 256
+validation 2048,2048,2048 strassen_local 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=256 median=30330.2 us
+saved results/milestone-5/advanced/strassen_local-2048.plan
+
+strassen_local_packed 2048 --geometry 2,8,2 --tile 16 --schedule serial --grf 0
+validation 2048,2048,2048 strassen_local_packed 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 median=24569.9 us
+saved results/milestone-5/advanced/strassen_local_packed-2048.plan

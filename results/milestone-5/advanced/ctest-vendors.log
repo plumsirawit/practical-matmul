@@ -1,0 +1,118 @@
+Test project /home/sirawit/Documents/practical-matmul/build-baselines
+      Start  1: cpu-core
+ 1/25 Test  #1: cpu-core .........................   Passed    0.00 sec
+      Start  2: gpu-probe
+ 2/25 Test  #2: gpu-probe ........................   Passed    0.03 sec
+      Start  3: gpu-vector-add
+ 3/25 Test  #3: gpu-vector-add ...................   Passed    0.03 sec
+      Start  4: gpu-naive-smoke
+ 4/25 Test  #4: gpu-naive-smoke ..................   Passed    0.09 sec
+      Start  5: gpu-tiled-8-smoke
+ 5/25 Test  #5: gpu-tiled-8-smoke ................   Passed    0.08 sec
+      Start  6: gpu-tiled-16-smoke
+ 6/25 Test  #6: gpu-tiled-16-smoke ...............   Passed    0.10 sec
+      Start  7: gpu-tiled-32-smoke
+ 7/25 Test  #7: gpu-tiled-32-smoke ...............   Passed    0.09 sec
+      Start  8: gpu-tune-and-replay-tails
+ 8/25 Test  #8: gpu-tune-and-replay-tails ........   Passed    0.61 sec
+      Start  9: gpu-block-io-tails
+ 9/25 Test  #9: gpu-block-io-tails ...............   Passed    0.07 sec
+      Start 10: gpu-block-io-store-tails
+10/25 Test #10: gpu-block-io-store-tails .........   Passed    0.06 sec
+      Start 11: gpu-advanced-pipeline
+11/25 Test #11: gpu-advanced-pipeline ............   Passed    0.07 sec
+      Start 12: gpu-advanced-prefetch
+12/25 Test #12: gpu-advanced-prefetch ............   Passed    0.05 sec
+      Start 13: gpu-split-k
+13/25 Test #13: gpu-split-k ......................   Passed    0.07 sec
+      Start 14: gpu-shared
+14/25 Test #14: gpu-shared .......................   Passed    0.07 sec
+      Start 15: gpu-xmx-probe
+15/25 Test #15: gpu-xmx-probe ....................   Passed    0.04 sec
+      Start 16: gpu-strassen-packed
+16/25 Test #16: gpu-strassen-packed ..............   Passed    0.07 sec
+      Start 17: gpu-strassen-batched-replay
+17/25 Test #17: gpu-strassen-batched-replay ......   Passed    0.13 sec
+      Start 18: gpu-strassen_grouped
+18/25 Test #18: gpu-strassen_grouped .............   Passed    0.30 sec
+      Start 19: gpu-strassen_vector
+19/25 Test #19: gpu-strassen_vector ..............   Passed    0.32 sec
+      Start 20: gpu-strassen_fused
+20/25 Test #20: gpu-strassen_fused ...............   Passed    0.40 sec
+      Start 21: gpu-strassen_hybrid
+21/25 Test #21: gpu-strassen_hybrid ..............   Passed    0.40 sec
+      Start 22: gpu-strassen_local
+22/25 Test #22: gpu-strassen_local ...............   Passed    0.31 sec
+      Start 23: gpu-strassen_local_packed
+23/25 Test #23: gpu-strassen_local_packed ........   Passed    0.41 sec
+      Start 24: gpu-winograd-tails
+24/25 Test #24: gpu-winograd-tails ...............   Passed    0.72 sec
+      Start 25: gpu-external-baselines
+25/25 Test #25: gpu-external-baselines ...........   Passed    0.24 sec
+
+100% tests passed out of 25
+
+Label Time Summary:
+cpu    =   0.00 sec*proc (1 test)
+gpu    =   4.74 sec*proc (24 tests)
+
+Total Test time (real) =   4.75 sec
+Test project /home/sirawit/Documents/practical-matmul/build-baselines
+      Start  1: cpu-core
+ 1/25 Test  #1: cpu-core .........................   Passed    0.00 sec
+      Start  2: gpu-probe
+ 2/25 Test  #2: gpu-probe ........................   Passed    0.03 sec
+      Start  3: gpu-vector-add
+ 3/25 Test  #3: gpu-vector-add ...................   Passed    0.03 sec
+      Start  4: gpu-naive-smoke
+ 4/25 Test  #4: gpu-naive-smoke ..................   Passed    0.11 sec
+      Start  5: gpu-tiled-8-smoke
+ 5/25 Test  #5: gpu-tiled-8-smoke ................   Passed    0.13 sec
+      Start  6: gpu-tiled-16-smoke
+ 6/25 Test  #6: gpu-tiled-16-smoke ...............   Passed    0.10 sec
+      Start  7: gpu-tiled-32-smoke
+ 7/25 Test  #7: gpu-tiled-32-smoke ...............   Passed    0.11 sec
+      Start  8: gpu-tune-and-replay-tails
+ 8/25 Test  #8: gpu-tune-and-replay-tails ........   Passed    0.60 sec
+      Start  9: gpu-block-io-tails
+ 9/25 Test  #9: gpu-block-io-tails ...............   Passed    0.08 sec
+      Start 10: gpu-block-io-store-tails
+10/25 Test #10: gpu-block-io-store-tails .........   Passed    0.10 sec
+      Start 11: gpu-advanced-pipeline
+11/25 Test #11: gpu-advanced-pipeline ............   Passed    0.07 sec
+      Start 12: gpu-advanced-prefetch
+12/25 Test #12: gpu-advanced-prefetch ............   Passed    0.05 sec
+      Start 13: gpu-split-k
+13/25 Test #13: gpu-split-k ......................   Passed    0.09 sec
+      Start 14: gpu-shared
+14/25 Test #14: gpu-shared .......................   Passed    0.07 sec
+      Start 15: gpu-xmx-probe
+15/25 Test #15: gpu-xmx-probe ....................   Passed    0.04 sec
+      Start 16: gpu-strassen-packed
+16/25 Test #16: gpu-strassen-packed ..............   Passed    0.06 sec
+      Start 17: gpu-strassen-batched-replay
+17/25 Test #17: gpu-strassen-batched-replay ......   Passed    0.10 sec
+      Start 18: gpu-strassen_grouped
+18/25 Test #18: gpu-strassen_grouped .............   Passed    0.06 sec
+      Start 19: gpu-strassen_vector
+19/25 Test #19: gpu-strassen_vector ..............   Passed    0.08 sec
+      Start 20: gpu-strassen_fused
+20/25 Test #20: gpu-strassen_fused ...............   Passed    0.05 sec
+      Start 21: gpu-strassen_hybrid
+21/25 Test #21: gpu-strassen_hybrid ..............   Passed    0.05 sec
+      Start 22: gpu-strassen_local
+22/25 Test #22: gpu-strassen_local ...............   Passed    0.05 sec
+      Start 23: gpu-strassen_local_packed
+23/25 Test #23: gpu-strassen_local_packed ........   Passed    0.05 sec
+      Start 24: gpu-winograd-tails
+24/25 Test #24: gpu-winograd-tails ...............   Passed    0.10 sec
+      Start 25: gpu-external-baselines
+25/25 Test #25: gpu-external-baselines ...........   Passed    0.18 sec
+
+100% tests passed out of 25
+
+Label Time Summary:
+cpu    =   0.00 sec*proc (1 test)
+gpu    =   2.37 sec*proc (24 tests)
+
+Total Test time (real) =   2.37 sec

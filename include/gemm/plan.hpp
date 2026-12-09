@@ -10,7 +10,11 @@ namespace gemm {
 enum class RegisterKernel : uint32_t { none, blocked, subgroup, block_io, block_io_store, block_advanced, split_k };
 
 enum class OperandSchedule : uint32_t { serial, prefetch, prefetch_two, pipeline };
+enum class PlanKind : uint32_t { classical, strassen, strassen_batched, strassen_grouped, winograd,
+                                 strassen_fused, strassen_local, strassen_vector, strassen_hybrid,
+                                 strassen_local_packed };
 std::string_view name(OperandSchedule schedule);
+std::optional<PlanKind> algebraic_plan(std::string_view name);
 OperandSchedule parse_schedule(std::string_view value);
 
 struct Candidate {
@@ -21,10 +25,20 @@ struct Candidate {
     uint32_t rows_per_item = 1, cols_per_item = 1;
     OperandSchedule schedule = OperandSchedule::serial;
     uint32_t grf = 0;
+    PlanKind kind = PlanKind::classical;
     bool operator==(const Candidate&) const = default;
     std::string_view algorithm() const;
     std::string json() const;
     size_t slm() const;
+    size_t scratch_bytes(Shape shape) const;
+    size_t products_per_batch() const;
+    Shape subproblem(Shape shape) const;
+    Candidate leaf() const;
+    bool decomposed() const { return kind != PlanKind::classical; }
+    bool fused_input() const { return kind == PlanKind::strassen_fused || kind == PlanKind::strassen_local; }
+    bool hybrid_input() const { return kind == PlanKind::strassen_hybrid || kind == PlanKind::strassen_local_packed; }
+    bool combined_products() const { return fused_input() || hybrid_input(); }
+    bool local_output() const { return kind == PlanKind::strassen_local || kind == PlanKind::strassen_local_packed; }
     bool uses_block_io() const {
         return registers == RegisterKernel::block_io || registers == RegisterKernel::block_io_store ||
                registers == RegisterKernel::block_advanced;
@@ -48,6 +62,9 @@ public:
     void download() const;
     std::span<const float> output() const;
     void set_arguments(const Kernel& kernel) const;
+    void* device_a() const { return a_.data(); }
+    void* device_b() const { return b_.data(); }
+    void* device_c() const { return c_.data(); }
     bool shared() const { return !staging_; }
 private:
     struct Staging {
@@ -62,25 +79,48 @@ private:
 
 struct BuildMetrics {
     Build build;
-    double module_ns{}, setup_ns{};
-    std::string module_log;
+    Build transforms;
+    double module_ns{}, transforms_module_ns{}, setup_ns{};
+    std::string module_log, transforms_module_log, plan_key, source_leaf_key;
     uint32_t local_bytes{}, private_bytes{}, spill_bytes{}, kernel_group_limit{};
+    size_t scratch_bytes{}, dispatch_count{}, barrier_count{};
+    std::string_view key() const { return plan_key.empty() ? build.key : plan_key; }
+    std::string_view leaf_key() const { return source_leaf_key.empty() ? build.key : source_leaf_key; }
+    double offline_ns() const { return build.offline_ns + transforms.offline_ns; }
+    bool cache_hit() const { return build.cache_hit && (transforms.key.empty() || transforms.cache_hit); }
+};
+
+struct PlanTime {
+    double host_ns, span_ns, transform_ns, products_ns, recombine_ns;
 };
 
 class ExecutionPlan {
 public:
     ExecutionPlan(const Runtime& runtime, const Workspace& workspace, const Compiler& compiler,
-                  Shape shape, Candidate candidate, Deadline deadline, BuildMetrics& metrics);
+                  Shape shape, Candidate candidate, Deadline deadline, BuildMetrics& metrics, size_t scratch_limit = 0);
     void execute() const;
     double resident() const;
     double end_to_end() const;
     std::vector<KernelTime> profile(size_t repeats) const;
+    std::vector<PlanTime> profile_plan(size_t repeats) const;
 private:
+    enum class Phase { transform, product, recombine };
+    struct Dispatch {
+        Kernel kernel;
+        ze_group_count_t groups;
+        Phase phase;
+        bool fence = true;
+    };
+    void add_strassen(const Compiler& compiler, Shape full, Shape half, Candidate candidate, Deadline deadline,
+                      BuildMetrics& metrics, const std::string& entry, ze_group_count_t groups,
+                      Kernel first_product);
+
     const Runtime& runtime_;
     const Workspace& workspace_;
-    ze_group_count_t groups_{};
-    Module module_;
-    Kernel kernel_;
+    std::optional<Buffer> scratch_;
+    Module module_, transform_module_;
+    std::vector<Dispatch> dispatches_;
     List dispatch_;
+    bool relaxed_{};
 };
 }

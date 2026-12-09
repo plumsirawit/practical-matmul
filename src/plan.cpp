@@ -1,10 +1,61 @@
 #include "gemm/plan.hpp"
+#include "gemm/algebra.hpp"
 
 #include <algorithm>
 #include <cstring>
 #include <limits>
 
 namespace gemm {
+namespace {
+constexpr std::array algorithms{
+    std::pair{PlanKind::strassen, std::string_view("strassen")},
+    std::pair{PlanKind::strassen_batched, std::string_view("strassen_batched")},
+    std::pair{PlanKind::strassen_grouped, std::string_view("strassen_grouped")},
+    std::pair{PlanKind::winograd, std::string_view("winograd")},
+    std::pair{PlanKind::strassen_fused, std::string_view("strassen_fused")},
+    std::pair{PlanKind::strassen_local, std::string_view("strassen_local")},
+    std::pair{PlanKind::strassen_vector, std::string_view("strassen_vector")},
+    std::pair{PlanKind::strassen_hybrid, std::string_view("strassen_hybrid")},
+    std::pair{PlanKind::strassen_local_packed, std::string_view("strassen_local_packed")}
+};
+
+size_t block_stride(uint32_t rows, uint32_t columns) {
+    return add(multiply(rows, columns), 15) & ~size_t{15};
+}
+
+struct BlockStrides {
+    explicit BlockStrides(Shape half)
+        : a(block_stride(half.n, half.m)), b(block_stride(half.m, half.p)),
+          c(block_stride(half.n, half.p)) {}
+    size_t a, b, c;
+};
+
+std::string lower_pair(std::string_view name, const std::array<std::array<int, 4>, 7>& coefficients) {
+    std::string source = "__constant uchar4 " + std::string(name) + "[7] = {\n";
+    unsigned packed_slot = 0;
+    for (const auto& row : coefficients) {
+        const auto first = std::ranges::find(row, 1);
+        auto second = row.begin();
+        while (second != row.end() && (second == first || !*second)) ++second;
+        if (first == row.end() || std::ranges::any_of(row, [](int c) { return c < -1 || c > 1; }) ||
+            std::count_if(row.begin(), row.end(), [](int c) { return c != 0; }) > 2)
+            throw std::logic_error("fused block load requires one positive and at most one signed term");
+        source += "    (uchar4)(" + std::to_string(first - row.begin()) + ", " +
+                  std::to_string(second - row.begin()) + ", " +
+                  std::to_string(second != row.end() && *second < 0) + ", " +
+                  std::to_string(second != row.end() ? packed_slot++ : 7U) + "),\n";
+    }
+    if (packed_slot != 5) throw std::logic_error("unexpected number of packed Strassen operands");
+    return source + "};\n";
+}
+}
+
+std::optional<PlanKind> algebraic_plan(std::string_view name) {
+    for (const auto& [kind, label] : algorithms)
+        if (label == name) return kind;
+    return std::nullopt;
+}
+
 std::string_view name(OperandSchedule schedule) {
     switch (schedule) {
     case OperandSchedule::serial: return "serial";
@@ -23,6 +74,8 @@ OperandSchedule parse_schedule(std::string_view value) {
 }
 
 std::string_view Candidate::algorithm() const {
+    for (const auto& [plan, label] : algorithms)
+        if (kind == plan) return label;
     switch (registers) {
     case RegisterKernel::blocked: return "blocked";
     case RegisterKernel::subgroup: return "subgroup";
@@ -37,6 +90,9 @@ std::string_view Candidate::algorithm() const {
 
 std::string Candidate::json() const {
     using std::to_string;
+    if (decomposed())
+        return json::object({{"algorithm", json::quote(algorithm())}, {"leaf", leaf().json()},
+            {"products_per_batch", to_string(products_per_batch())}});
     if (registers == RegisterKernel::block_advanced)
         return json::object({{"algorithm", json::quote(algorithm())}, {"group_x", to_string(group_x)},
             {"group_y", to_string(group_y)}, {"tile", to_string(tile)}, {"unroll", to_string(unroll)},
@@ -50,7 +106,58 @@ std::string Candidate::json() const {
         {"group_y", to_string(group_y)}, {"tile", to_string(tile)}, {"unroll", to_string(unroll)}});
 }
 
+Shape Candidate::subproblem(Shape shape) const {
+    if (!decomposed()) return shape;
+    if (!shape.n || !shape.m || !shape.p) throw std::invalid_argument("matrix dimensions must be positive");
+    if (kind != PlanKind::winograd) {
+        if (combined_products()) {
+            if (shape.n % 2 || shape.m % 8 || shape.p % 8)
+                throw std::invalid_argument("fused Strassen requires N divisible by 2 and M and P divisible by 8");
+        } else if (shape.n != shape.m || shape.n != shape.p || shape.n % 2) {
+            throw std::invalid_argument("one-level Strassen requires a positive even square order");
+        }
+    }
+    const Shape half{ceil_div(shape.n, 2), ceil_div(shape.m, 2), ceil_div(shape.p, 2)};
+    // Bound all exact integer intermediates for inputs in [-2,2].
+    const auto bound = kind == PlanKind::winograd ? 256U : 64U;
+    if (uint64_t{bound} * half.m > (uint64_t{1} << 24))
+        throw std::invalid_argument("reduction is too long for the exact FP32 algebraic reference");
+    return half;
+}
+
+Candidate Candidate::leaf() const {
+    auto result = *this;
+    result.kind = PlanKind::classical;
+    return result;
+}
+
+size_t Candidate::products_per_batch() const {
+    switch (kind) {
+    case PlanKind::classical: return 0;
+    case PlanKind::strassen_batched: return 4;
+    case PlanKind::strassen:
+    case PlanKind::strassen_grouped:
+    case PlanKind::winograd:
+    case PlanKind::strassen_vector:
+    case PlanKind::strassen_hybrid:
+    case PlanKind::strassen_local_packed:
+    case PlanKind::strassen_fused:
+    case PlanKind::strassen_local: return 7;
+    }
+    throw std::invalid_argument("invalid plan kind");
+}
+
+size_t Candidate::scratch_bytes(Shape shape) const {
+    if (!decomposed()) return 0;
+    const BlockStrides stride(subproblem(shape));
+    const size_t packed = hybrid_input() ? 5 : fused_input() ? 0 : products_per_batch();
+    const auto operands = multiply(add(stride.a, stride.b), packed);
+    return multiply(add(operands, local_output() ? 0 : multiply(stride.c, 7)), sizeof(float));
+}
+
 size_t Candidate::slm() const {
+    if (local_output())
+        return multiply(7 * output_rows(), multiply(output_columns(), sizeof(float)));
     if (registers == RegisterKernel::split_k)
         return multiply(multiply(group_y, output_columns()), sizeof(float));
     if (registers == RegisterKernel::blocked)
@@ -88,6 +195,13 @@ Candidate Candidate::advanced_tile(uint32_t y, uint32_t k, uint32_t rows, uint32
 }
 
 void Candidate::validate() const {
+    if (decomposed()) {
+        static_cast<void>(products_per_batch());
+        if (combined_products() && registers != RegisterKernel::block_advanced)
+            throw std::invalid_argument("combined Strassen products require a block_advanced leaf configuration");
+        leaf().validate();
+        return;
+    }
     if (registers != RegisterKernel::block_advanced && (schedule != OperandSchedule::serial || grf != 0))
         throw std::invalid_argument("operand scheduling and GRF controls require the advanced kernel");
     if (registers == RegisterKernel::none) {
@@ -176,9 +290,25 @@ void Workspace::set_arguments(const Kernel& kernel) const {
 }
 
 ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace& workspace, const Compiler& compiler,
-                             Shape shape, Candidate candidate, Deadline deadline, BuildMetrics& metrics)
+                             Shape shape, Candidate candidate, Deadline deadline, BuildMetrics& metrics,
+                             size_t scratch_limit)
     : runtime_(runtime), workspace_(workspace) {
     candidate.validate();
+    const Candidate plan_candidate = candidate;
+    const Shape full = shape;
+    const bool local = candidate.local_output();
+    relaxed_ = candidate.kind == PlanKind::strassen_grouped || candidate.kind == PlanKind::strassen_vector ||
+               candidate.kind == PlanKind::winograd;
+    if (plan_candidate.decomposed()) {
+        metrics.scratch_bytes = candidate.scratch_bytes(shape);
+        if (metrics.scratch_bytes > scratch_limit || metrics.scratch_bytes > runtime.device().properties.maxMemAllocSize)
+            throw std::invalid_argument("Strassen scratch requires " + std::to_string(metrics.scratch_bytes) +
+                                        " bytes, exceeding the plan memory budget");
+        shape = candidate.subproblem(shape);
+        if (candidate.slm() > runtime.device().compute.maxSharedLocalMemory)
+            throw std::invalid_argument("fused Strassen workgroup local memory exceeds device limits");
+        candidate = plan_candidate.leaf();
+    }
     const auto& limits = runtime.device().compute;
     const std::span subgroups(limits.subGroupSizes,
         std::min(limits.numSubGroupSizes, uint32_t{ZE_SUBGROUPSIZE_COUNT}));
@@ -195,8 +325,9 @@ ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace& workspace,
         throw std::invalid_argument("shape is outside split-K indexing or 2D surface bounds");
     if (candidate.registers == RegisterKernel::block_io_store && shape.m % 4 == 0 && shape.p % 4 != 0)
         throw std::invalid_argument("shape does not support an aligned 2D output surface");
-    const auto threads = multiply(candidate.group_x, candidate.group_y);
-    if (!threads || candidate.group_x > limits.maxGroupSizeX || candidate.group_y > limits.maxGroupSizeY ||
+    const uint32_t launch_y = candidate.group_y * (local ? 7 : 1);
+    const auto threads = multiply(candidate.group_x, launch_y);
+    if (!threads || candidate.group_x > limits.maxGroupSizeX || launch_y > limits.maxGroupSizeY ||
         threads > limits.maxTotalGroupSize || candidate.slm() > limits.maxSharedLocalMemory)
         throw std::invalid_argument("candidate workgroup or SLM exceeds device limits");
     uint32_t groups_y = ceil_div(shape.n, candidate.output_rows());
@@ -205,15 +336,16 @@ ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace& workspace,
         const auto subgroups_y = 4 * ceil_div(shape.n, 4 * candidate.rows_per_item);
         groups_y = ceil_div(subgroups_y, candidate.group_y);
     }
-    groups_ = {ceil_div(shape.p, candidate.output_columns()), groups_y, 1};
-    if (groups_.groupCountX > limits.maxGroupCountX || groups_.groupCountY > limits.maxGroupCountY)
+    const ze_group_count_t groups{ceil_div(shape.p, candidate.output_columns()), groups_y, 1};
+    if (groups.groupCountX > limits.maxGroupCountX || groups.groupCountY > limits.maxGroupCountY)
         throw std::invalid_argument("candidate dispatch exceeds group-count limits");
 
     const auto algorithm = candidate.registers == RegisterKernel::block_io_store
         ? "block_io" : std::string(candidate.algorithm());
-    const auto source = read_file(fs::path(GEMM_SOURCE_DIR) / "kernels" / (algorithm + "_gemm.cl"));
-    const auto define = [](std::string_view key, uint32_t value) {
-        return " -D" + std::string(key) + "=" + std::to_string(value) + "U";
+    const auto kernels = fs::path(GEMM_SOURCE_DIR) / "kernels";
+    auto source = read_file(kernels / (algorithm + "_gemm.cl"));
+    const auto define = [](std::string_view key, auto value, std::string_view suffix = "U") {
+        return " -D" + std::string(key) + "=" + std::to_string(value) + std::string(suffix);
     };
     auto defines = define("DIM_N", shape.n) + define("DIM_M", shape.m) + define("DIM_P", shape.p);
     if (candidate.tile) defines += define("TILE", candidate.tile);
@@ -229,7 +361,24 @@ ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace& workspace,
                    define("DOUBLE_BUFFER", candidate.schedule == OperandSchedule::pipeline);
         if (candidate.grf) defines += " -cl-intel-" + std::to_string(candidate.grf) + "-GRF-per-thread";
     }
-    compiler.build(source, shape.text() + ":" + candidate.json(), defines, deadline, metrics.build);
+    auto specialization = shape.text() + ":" + candidate.json();
+    auto entry = "gemm_" + algorithm;
+    if (plan_candidate.combined_products()) {
+        const bool hybrid = plan_candidate.hybrid_input();
+        if (full.m > (1U << 22) - 15 || full.p > (1U << 22) - 15)
+            throw std::invalid_argument("full row pitch is outside the fused 2D block surface bounds");
+        metrics.source_leaf_key = compiler.key(source, specialization, defines);
+        const BlockStrides stride(shape);
+        defines += define("LOCAL_OUTPUT", local) + define("HYBRID_INPUT", hybrid) +
+                   define("INPUT_STRIDE_A", stride.a, "UL") + define("INPUT_STRIDE_B", stride.b, "UL") +
+                   define("OUTPUT_STRIDE", stride.c, "UL");
+        source += "\n" + lower_pair("left_forms", strassen_a.coefficients()) +
+                  lower_pair("right_forms", strassen_b.coefficients()) + strassen_c.lower("form_c") +
+                  read_file(kernels / "strassen_fused.cl");
+        specialization = full.text() + ":" + plan_candidate.json();
+        entry = "gemm_strassen_fused";
+    }
+    compiler.build(source, specialization, defines, deadline, metrics.build);
     const auto module_start = Clock::now();
     try {
         module_ = runtime.module(metrics.build.binary, metrics.module_log);
@@ -240,24 +389,23 @@ ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace& workspace,
     metrics.module_ns = elapsed_ns(module_start);
     metrics.build.binary.clear();
     const auto setup_start = Clock::now();
-    kernel_ = create_kernel(module_, ("gemm_" + algorithm).c_str());
-    workspace.set_arguments(kernel_);
+    auto kernel = create_kernel(module_, entry.c_str());
     ze_kernel_max_group_size_ext_properties_t kernel_limit{};
     kernel_limit.stype = ZE_STRUCTURE_TYPE_KERNEL_MAX_GROUP_SIZE_EXT_PROPERTIES;
     ze_kernel_properties_t props{};
     props.stype = ZE_STRUCTURE_TYPE_KERNEL_PROPERTIES;
     if (runtime.device().kernel_group_limit_supported) props.pNext = &kernel_limit;
-    check(zeKernelGetProperties(kernel_.get(), &props), "zeKernelGetProperties");
+    check(zeKernelGetProperties(kernel.get(), &props), "zeKernelGetProperties");
     metrics.local_bytes = props.localMemSize;
     metrics.private_bytes = props.privateMemSize;
     metrics.spill_bytes = props.spillMemSize;
     metrics.kernel_group_limit = kernel_limit.maxGroupSize;
     if ((props.requiredGroupSizeX && props.requiredGroupSizeX != candidate.group_x) ||
-        (props.requiredGroupSizeY && props.requiredGroupSizeY != candidate.group_y) ||
+        (props.requiredGroupSizeY && props.requiredGroupSizeY != launch_y) ||
         (props.requiredGroupSizeZ && props.requiredGroupSizeZ != 1) ||
         props.localMemSize > limits.maxSharedLocalMemory ||
         (kernel_limit.maxGroupSize && threads > kernel_limit.maxGroupSize) ||
-        props.numKernelArgs != 3)
+        props.numKernelArgs != (local && plan_candidate.hybrid_input() ? 4U : 3U))
         throw std::runtime_error("compiled kernel resources or ABI are incompatible with the plan");
     if (props.requiredSubgroupSize && std::ranges::find(subgroups, props.requiredSubgroupSize) == subgroups.end())
         throw std::runtime_error("kernel requires an unsupported subgroup size");
@@ -265,12 +413,155 @@ ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace& workspace,
     if (props.requiredNumSubGroups && props.requiredSubgroupSize &&
         ceil_div(static_cast<uint32_t>(threads), props.requiredSubgroupSize) != props.requiredNumSubGroups)
         throw std::runtime_error("candidate workgroup does not meet the required subgroup count");
-    check(zeKernelSetGroupSize(kernel_.get(), candidate.group_x, candidate.group_y, 1), "zeKernelSetGroupSize(GEMM)");
-    dispatch_ = runtime.list();
-    launch(dispatch_, kernel_, groups_);
-    barrier(dispatch_);
-    close(dispatch_);
+    check(zeKernelSetGroupSize(kernel.get(), candidate.group_x, launch_y, 1), "zeKernelSetGroupSize(GEMM)");
     metrics.setup_ns = elapsed_ns(setup_start);
+    if (plan_candidate.decomposed()) {
+        add_strassen(compiler, full, shape, plan_candidate, deadline, metrics, entry, groups, std::move(kernel));
+    } else {
+        workspace.set_arguments(kernel);
+        dispatches_.push_back({std::move(kernel), groups, Phase::product});
+    }
+    const auto list_start = Clock::now();
+    dispatch_ = runtime.list(relaxed_ ? ZE_COMMAND_LIST_FLAG_RELAXED_ORDERING : 0);
+    for (const auto& step : dispatches_) {
+        launch(dispatch_, step.kernel, step.groups);
+        if (step.fence) {
+            barrier(dispatch_);
+            ++metrics.barrier_count;
+        }
+    }
+    close(dispatch_);
+    metrics.dispatch_count = dispatches_.size();
+    metrics.setup_ns += elapsed_ns(list_start);
+}
+
+void ExecutionPlan::add_strassen(const Compiler& compiler, Shape full, Shape half, Candidate candidate,
+                                  Deadline deadline, BuildMetrics& metrics, const std::string& entry,
+                                  ze_group_count_t product_groups, Kernel first_product) {
+    const BlockStrides stride(half);
+    const auto batch = candidate.products_per_batch();
+    const bool winograd = candidate.kind == PlanKind::winograd;
+    const bool hybrid = candidate.hybrid_input();
+    const bool combined = candidate.combined_products();
+    const bool generated = winograd || combined || candidate.kind == PlanKind::strassen_vector;
+    const uint32_t vector_width = generated && full.m % 8 == 0 && full.p % 8 == 0 ? 4 : 1;
+    if (candidate.kind == PlanKind::strassen_local) {
+        workspace_.set_arguments(first_product);
+        dispatches_.push_back({std::move(first_product), product_groups, Phase::product});
+        return;
+    }
+    const auto kernels = fs::path(GEMM_SOURCE_DIR) / "kernels";
+    std::string source, flags;
+    const auto define = [&](std::string_view key, auto value, std::string_view suffix = "U") {
+        flags += " -D" + std::string(key) + "=" + std::to_string(value) + std::string(suffix);
+    };
+    if (generated) {
+        const bool pack = !candidate.fused_input();
+        source = vector_width == 4 ? "typedef float4 block_value;\n" : "typedef float block_value;\n";
+        if (winograd) {
+            source += winograd_a.lower("form_a", "block_value") + winograd_b.lower("form_b", "block_value") +
+                      winograd_c.lower("form_c", "block_value");
+        } else {
+            source += strassen_c.lower("form_c", "block_value");
+            if (pack) source += strassen_a.lower("form_a", "block_value") + strassen_b.lower("form_b", "block_value");
+            if (hybrid) source += lower_pair("left_forms", strassen_a.coefficients()) +
+                                  lower_pair("right_forms", strassen_b.coefficients());
+        }
+        source += read_file(kernels / "algebra.cl");
+        define("PACK_OPERANDS", hybrid ? 5 : pack ? 7 : 0);
+        define("VECTOR_WIDTH", vector_width);
+        define("FULL_N", full.n);
+        define("FULL_M", full.m);
+        define("FULL_P", full.p);
+        define("HALF_N", half.n);
+        define("HALF_M", half.m);
+        define("HALF_P", half.p);
+        define("STRIDE_A", stride.a, "UL");
+        define("STRIDE_B", stride.b, "UL");
+        define("STRIDE_C", stride.c, "UL");
+    } else {
+        source = read_file(kernels / "strassen.cl");
+        define("MATRIX_ORDER", full.n);
+        define("HALF_ORDER", half.n);
+        define("BATCH_PRODUCTS", batch);
+    }
+    compiler.build(source, half.text() + ":" + std::string(candidate.algorithm()), flags, deadline, metrics.transforms);
+    const auto module_started = Clock::now();
+    try {
+        transform_module_ = runtime_.module(metrics.transforms.binary, metrics.transforms_module_log);
+    } catch (...) {
+        metrics.transforms_module_ns = elapsed_ns(module_started);
+        throw;
+    }
+    metrics.transforms_module_ns = elapsed_ns(module_started);
+    metrics.transforms.binary.clear();
+    metrics.plan_key = fingerprint(candidate.json() + ":" + metrics.build.key + ":" + metrics.transforms.key);
+
+    const auto setup_started = Clock::now();
+    scratch_.emplace(runtime_.context(), runtime_.device(), metrics.scratch_bytes, AllocationKind::device);
+    auto* scratch = static_cast<float*>(scratch_->data());
+    constexpr uint32_t tx = 16, ty = 8;
+    const auto& limits = runtime_.device().compute;
+    const auto tiles = [&](uint32_t rows, uint32_t cols) {
+        const ze_group_count_t groups{ceil_div(cols, tx * vector_width), ceil_div(rows, ty), 1};
+        if (tx > limits.maxGroupSizeX || ty > limits.maxGroupSizeY || tx * ty > limits.maxTotalGroupSize ||
+            groups.groupCountX > limits.maxGroupCountX || groups.groupCountY > limits.maxGroupCountY)
+            throw std::runtime_error("algebraic transforms exceed device dispatch limits");
+        return groups;
+    };
+    const auto transform_groups = tiles(half.n, half.p);
+    auto prepare_pack = [&](const char* name) {
+        auto kernel = create_kernel(transform_module_, name);
+        check(zeKernelSetGroupSize(kernel.get(), tx, ty, 1), "zeKernelSetGroupSize(Strassen pack)");
+        argument(kernel, 0, workspace_.device_a());
+        argument(kernel, 1, workspace_.device_b());
+        argument(kernel, 2, scratch);
+        if (!generated) argument(kernel, 3, static_cast<uint64_t>(stride.c));
+        dispatches_.push_back({std::move(kernel), tiles(std::max(half.n, half.m), std::max(half.m, half.p)),
+                               Phase::transform});
+    };
+    auto* products = scratch;
+    if (combined) {
+        if (hybrid) {
+            prepare_pack("algebra_pack");
+            products += 5 * (stride.a + stride.b);
+        }
+        if (candidate.local_output()) {
+            workspace_.set_arguments(first_product);
+            argument(first_product, 3, scratch);
+            dispatches_.push_back({std::move(first_product), product_groups, Phase::product});
+            metrics.setup_ns += elapsed_ns(setup_started);
+            return;
+        }
+        product_groups.groupCountZ = 7;
+        if (product_groups.groupCountZ > limits.maxGroupCountZ)
+            throw std::invalid_argument("Strassen product batch exceeds device Z dispatch limit");
+        argument(first_product, 0, workspace_.device_a());
+        argument(first_product, 1, workspace_.device_b());
+        argument(first_product, 2, scratch);
+        dispatches_.push_back({std::move(first_product), product_groups, Phase::product});
+    } else {
+        prepare_pack(generated ? "algebra_pack" : "strassen_pack_first");
+        auto* b = scratch + batch * stride.a;
+        products = b + batch * stride.b;
+        for (size_t i = 0; i < 7; ++i) {
+            if (i == batch) prepare_pack("strassen_pack_last");
+            auto kernel = i == 0 ? std::move(first_product) : create_kernel(module_, entry.c_str());
+            check(zeKernelSetGroupSize(kernel.get(), candidate.group_x, candidate.group_y, 1),
+                  "zeKernelSetGroupSize(Strassen leaf)");
+            argument(kernel, 0, scratch + (i % batch) * stride.a);
+            argument(kernel, 1, b + (i % batch) * stride.b);
+            argument(kernel, 2, products + i * stride.c);
+            dispatches_.push_back({std::move(kernel), product_groups, Phase::product, !relaxed_ || i == 6});
+        }
+    }
+    auto kernel = create_kernel(transform_module_, generated ? "algebra_recombine" : "strassen_recombine");
+    check(zeKernelSetGroupSize(kernel.get(), tx, ty, 1), "zeKernelSetGroupSize(Strassen recombine)");
+    argument(kernel, 0, products);
+    argument(kernel, 1, workspace_.device_c());
+    if (!generated) argument(kernel, 2, static_cast<uint64_t>(stride.c));
+    dispatches_.push_back({std::move(kernel), transform_groups, Phase::recombine});
+    metrics.setup_ns += elapsed_ns(setup_started);
 }
 
 void ExecutionPlan::execute() const { runtime_.submit(dispatch_); }
@@ -291,13 +582,68 @@ double ExecutionPlan::end_to_end() const {
 }
 
 std::vector<KernelTime> ExecutionPlan::profile(size_t repeats) const {
+    if (dispatches_.size() != 1) throw std::logic_error("kernel profiling requires a single dispatch");
     Timestamp timestamp(runtime_);
     auto list = runtime_.list();
-    launch(list, kernel_, groups_, timestamp.event());
+    launch(list, dispatches_.front().kernel, dispatches_.front().groups, timestamp.event());
     barrier(list);
     close(list);
     std::vector<KernelTime> samples;
     for (size_t i = 0; i < repeats; ++i) samples.push_back(timestamp.measure(runtime_, list));
     return samples;
 }
+
+std::vector<PlanTime> ExecutionPlan::profile_plan(size_t repeats) const {
+    const auto bytes = multiply(add(dispatches_.size(), 1), sizeof(uint64_t));
+    const auto gpu = runtime_.allocate(bytes);
+    const auto host = runtime_.allocate(bytes, AllocationKind::host);
+    auto* timestamps = static_cast<uint64_t*>(gpu.data());
+    auto timeline = runtime_.list(relaxed_ ? ZE_COMMAND_LIST_FLAG_RELAXED_ORDERING : 0);
+    auto write_stamp = [&](size_t index) {
+        check(zeCommandListAppendWriteGlobalTimestamp(timeline.get(), timestamps + index, nullptr, 0, nullptr),
+              "zeCommandListAppendWriteGlobalTimestamp(plan)");
+    };
+    std::vector<Phase> intervals;
+    write_stamp(0);
+    barrier(timeline);
+    for (size_t i = 0; i < dispatches_.size(); ++i) {
+        const auto& step = dispatches_[i];
+        launch(timeline, step.kernel, step.groups);
+        if (step.fence) barrier(timeline);
+        if (i + 1 == dispatches_.size() || step.phase != dispatches_[i + 1].phase) {
+            intervals.push_back(step.phase);
+            write_stamp(intervals.size());
+            barrier(timeline);
+        }
+    }
+    close(timeline);
+    auto fetch = runtime_.list();
+    barrier(fetch);
+    copy(fetch, host, gpu);
+    close(fetch);
+    const auto* ticks = static_cast<const uint64_t*>(host.data());
+    const auto bits = runtime_.device().properties.timestampValidBits;
+    const auto hz = runtime_.device().timer_hz;
+    std::vector<PlanTime> samples;
+    samples.reserve(repeats);
+    for (size_t r = 0; r < repeats; ++r) {
+        const auto start = Clock::now();
+        runtime_.submit(timeline);
+        PlanTime sample{elapsed_ns(start), 0, 0, 0, 0};
+        runtime_.submit(fetch);
+        sample.span_ns = timestamp_ns(ticks[0], ticks[intervals.size()], bits, hz);
+        // Phase timestamps preserve the scheduling freedom between independent products.
+        for (size_t i = 0; i < intervals.size(); ++i) {
+            const auto ns = timestamp_ns(ticks[i], ticks[i + 1], bits, hz);
+            switch (intervals[i]) {
+            case Phase::transform: sample.transform_ns += ns; break;
+            case Phase::product: sample.products_ns += ns; break;
+            case Phase::recombine: sample.recombine_ns += ns; break;
+            }
+        }
+        samples.push_back(sample);
+    }
+    return samples;
+}
+
 }

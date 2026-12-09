@@ -18,6 +18,7 @@ struct Settings {
     bool explore_register_tiles = false;
     bool explore_advanced_tiles = false;
     bool shared_allocations = false;
+    std::optional<Pattern> stress_zeros;
 };
 
 enum class Measurement { preliminary, ranking, final, interleaved_screen };
@@ -40,6 +41,7 @@ struct Trial {
     std::string failure;
     std::vector<CaseResult> cases;
     std::vector<double> resident, end_to_end, profile_host, profile_global, profile_context;
+    std::vector<double> plan_span, plan_transforms, plan_products, plan_recombine;
     std::string profile_issue;
     bool passed() const { return failure.empty() && plan != nullptr; }
     void clear_measurements();
@@ -65,7 +67,8 @@ public:
     void measure(std::span<Trial*> trials, Measurement mode, Deadline deadline = Deadline::max()) const;
     void log(const Trial& trial, std::string_view stage, double search_ns = 0,
              std::string selection = "null") const;
-    bool bench(Candidate candidate, std::string_view required_cache_key = {});
+    Trial bench(Candidate candidate, std::string_view required_cache_key = {},
+                std::string_view required_leaf_key = {});
     const std::string& run_id() const { return run_id_; }
     const Shape shape;
 private:
@@ -75,6 +78,7 @@ private:
     Sizes sizes_;
     Environment environment_;
     Workspace workspace_;
+    size_t scratch_limit_{};
     std::string run_id_, device_json_, settings_json_;
     mutable std::ofstream log_;
 };

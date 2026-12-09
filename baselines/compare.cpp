@@ -33,7 +33,8 @@ struct BackendUnavailable : std::runtime_error { using std::runtime_error::runti
 
 struct Request {
     Shape shape;
-    std::optional<SavedPlan> plan, reference;
+    std::optional<SavedPlan> plan;
+    std::vector<SavedPlan> references;
 };
 
 struct Options {
@@ -41,6 +42,7 @@ struct Options {
     std::vector<SavedPlan> reference_plans;
     fs::path results = "results/external-baselines.jsonl";
     size_t warmups = 5, repeats = 30;
+    size_t device_limit = 512 * 1024 * 1024, host_limit = 512 * 1024 * 1024;
     uint64_t seed = 20261209;
     size_t round = 0;
     uint32_t device_id = 0x64a0;
@@ -272,10 +274,15 @@ void measure(std::span<Method> methods, const Options& settings) {
 
 std::string raw_metadata(const Candidate& candidate, const BuildMetrics& metrics, bool selected) {
     return object({{"candidate", candidate.json()}, {"selected_plan", json::boolean(selected)},
-        {"native_cache_key", quote(metrics.build.key)}, {"native_flags", quote(metrics.build.flags)},
-        {"native_cache_hit", json::boolean(metrics.build.cache_hit)},
-        {"offline_compile_ns", number(metrics.build.offline_ns)}, {"module_create_ns", number(metrics.module_ns)},
-        {"scratch_bytes", "0"}});
+        {"native_cache_key", quote(metrics.key())}, {"native_flags", quote(metrics.build.flags)},
+        {"native_cache_hit", json::boolean(metrics.cache_hit())},
+        {"leaf_cache_key", candidate.decomposed() ? quote(metrics.leaf_key()) : "null"},
+        {"product_cache_key", candidate.decomposed() ? quote(metrics.build.key) : "null"},
+        {"transform_cache_key", metrics.transforms.key.empty() ? "null" : quote(metrics.transforms.key)},
+        {"offline_compile_ns", number(metrics.offline_ns())},
+        {"module_create_ns", number(metrics.module_ns + metrics.transforms_module_ns)},
+        {"dispatch_count", to_string(metrics.dispatch_count)}, {"barrier_count", to_string(metrics.barrier_count)},
+        {"scratch_bytes", to_string(metrics.scratch_bytes)}});
 }
 
 void report(std::ostream& output, const Device& device, const Environment& env, const Options& settings,
@@ -331,22 +338,30 @@ bool compare(const Request& request, const Runtime& runtime, const Compiler& com
     const Sizes sizes(shape);
     const auto& device = runtime.device();
     const auto env = environment(device.properties.deviceId);
-    constexpr size_t limit = 512 * 1024 * 1024;
     const auto matrix_bytes = sizes.device_bytes();
     const auto staged_bytes = multiply(matrix_bytes, queue ? 2 : 1);
-    const auto device_bytes = add(staged_bytes, settings.compare_shared ? matrix_bytes : 0);
+    auto device_bytes = add(staged_bytes, settings.compare_shared ? matrix_bytes : 0);
+    const auto selected_scratch = request.plan ? request.plan->candidate.scratch_bytes(shape) : 0;
+    device_bytes = add(device_bytes, multiply(selected_scratch, settings.compare_shared ? 2 : 1));
+    std::vector<const SavedPlan*> references;
+    for (const auto& plan : request.references) {
+        check_saved(plan, device, compiler);
+        const auto same_key = [&](const SavedPlan* earlier) { return plan.cache_key == earlier->cache_key; };
+        if ((request.plan && same_key(&*request.plan)) || std::ranges::any_of(references, same_key)) continue;
+        references.push_back(&plan);
+        device_bytes = add(device_bytes, plan.candidate.scratch_bytes(shape));
+    }
     const auto host_bytes = add(staged_bytes, add(sizes.case_bytes(), multiply(shape.p, sizeof(int64_t))));
     const auto total = add(device_bytes, host_bytes);
     const auto available = env.available_memory ? env.available_memory / 2 : SIZE_MAX;
     const size_t max_alloc = device.properties.maxMemAllocSize;
-    if (device_bytes > limit || host_bytes > limit || total > available ||
+    if (device_bytes > settings.device_limit || host_bytes > settings.host_limit || total > available ||
         multiply(std::max({sizes.a, sizes.b, sizes.c}), sizeof(float)) > max_alloc ||
         uint64_t{4} * shape.m > (uint64_t{1} << 24))
         throw std::runtime_error("shape exceeds comparison memory or exact FP32 reference limits");
-    [[maybe_unused]] const auto scratch_limit = std::min({limit - device_bytes, available - total, max_alloc});
+    [[maybe_unused]] const auto scratch_limit = std::min({settings.device_limit - device_bytes, available - total, max_alloc});
 
     if (request.plan) check_saved(*request.plan, device, compiler);
-    if (request.reference) check_saved(*request.reference, device, compiler);
     Workspace raw(runtime, sizes);
     std::optional<Workspace> shared_workspace;
     const auto setup_start = Clock::now();
@@ -354,7 +369,9 @@ bool compare(const Request& request, const Runtime& runtime, const Compiler& com
     ExecutionPlan naive(runtime, raw, compiler, shape, {}, Deadline::max(), naive_build);
     const auto naive_setup_ns = elapsed_ns(setup_start);
     const bool naive_selected = request.plan && request.plan->candidate == Candidate{};
-    std::optional<ExecutionPlan> tuned, previous, shared_plan;
+    std::unique_ptr<ExecutionPlan> tuned;
+    std::vector<std::unique_ptr<ExecutionPlan>> previous;
+    std::optional<ExecutionPlan> shared_plan;
     std::optional<SyclWorkspace> sycl_buffers;
 #ifdef GEMM_HAS_ONEDNN
     std::optional<DnnlMatmul> dnnl;
@@ -362,30 +379,34 @@ bool compare(const Request& request, const Runtime& runtime, const Compiler& com
     if (queue) sycl_buffers.emplace(*queue, sizes);
 
     std::vector<Method> methods;
-    methods.reserve(6);
+    methods.reserve(6 + references.size());
     auto& baseline = methods.emplace_back("level-zero-naive");
     baseline.metadata = raw_metadata({}, naive_build, naive_selected);
     baseline.setup_ns = naive_setup_ns;
     attach(baseline, raw, [&] { naive.execute(); });
-    if (naive_selected && request.plan->cache_key != naive_build.build.key)
+    if (naive_selected && request.plan->cache_key != naive_build.key())
         throw std::runtime_error("saved naive plan does not match the current native cache key");
     auto attach_saved = [&](const SavedPlan& plan, std::string_view label,
-                            std::optional<ExecutionPlan>& storage, bool selected) {
+                            std::unique_ptr<ExecutionPlan>& storage, bool selected) {
         const auto start = Clock::now();
         BuildMetrics build;
-        storage.emplace(runtime, raw, compiler, shape, plan.candidate, Deadline::max(), build);
-        if (plan.cache_key != build.build.key)
-            throw std::runtime_error("saved plan does not match the current native cache key");
+        storage = std::make_unique<ExecutionPlan>(runtime, raw, compiler, shape, plan.candidate,
+                                                  Deadline::max(), build, plan.candidate.scratch_bytes(shape));
+        if (plan.cache_key != build.key())
+            throw std::runtime_error("saved plan does not match the current compiled plan key");
         auto& method = methods.emplace_back(label);
         method.metadata = raw_metadata(plan.candidate, build, selected);
         method.setup_ns = elapsed_ns(start);
-        attach(method, raw, [execution = &storage.value()] { execution->execute(); });
+        attach(method, raw, [execution = storage.get()] { execution->execute(); });
     };
     if (request.plan && !naive_selected)
         attach_saved(*request.plan, "level-zero-selected", tuned, true);
-    if (request.reference && request.reference->cache_key != naive_build.build.key &&
-        (!request.plan || request.reference->cache_key != request.plan->cache_key))
-        attach_saved(*request.reference, "level-zero-previous", previous, false);
+    for (const auto* reference : references) {
+        if (reference->cache_key == naive_build.key()) continue;
+        const auto label = previous.empty() ? std::string("level-zero-previous") :
+                                              "level-zero-reference-" + to_string(previous.size() + 1);
+        attach_saved(*reference, label, previous.emplace_back(), false);
+    }
 
     if (settings.compare_shared) {
         auto& method = methods.emplace_back("level-zero-shared");
@@ -394,8 +415,8 @@ bool compare(const Request& request, const Runtime& runtime, const Compiler& com
         const auto candidate = request.plan ? request.plan->candidate : Candidate{};
         BuildMetrics build;
         shared_workspace.emplace(runtime, sizes, true);
-        shared_plan.emplace(runtime, *shared_workspace, compiler, shape, candidate, Deadline::max(), build);
-        if (request.plan && request.plan->cache_key != build.build.key)
+        shared_plan.emplace(runtime, *shared_workspace, compiler, shape, candidate, Deadline::max(), build, selected_scratch);
+        if (request.plan && request.plan->cache_key != build.key())
             throw std::runtime_error("shared experiment does not match the selected native cache key");
         method.metadata = raw_metadata(candidate, build, false);
         method.setup_ns = elapsed_ns(start);
@@ -467,7 +488,7 @@ bool compare(const Request& request, const Runtime& runtime, const Compiler& com
 void usage() {
     std::cout << "gemm-compare (--suite smoke|quick | --shape N,M,P | --plan PATH)...\n"
                  "  --reference-plan PATH --compare-shared --repeats N --warmups N --seed N --round N --results PATH --require-all\n"
-                 "  --device HEX_ID --uuid HEX_UUID\n";
+                 "  --device HEX_ID --uuid HEX_UUID --gpu-limit-mib N --host-limit-mib N\n";
 }
 }
 
@@ -483,19 +504,21 @@ int main(int argc, char** argv) {
             if (option == "--require-all") { options.require_all = true; continue; }
             if (++i >= argc) throw std::invalid_argument("missing value for " + std::string(option));
             const std::string_view value = argv[i];
-            if (option == "--shape") options.shapes.push_back({Shape::parse(value), std::nullopt, std::nullopt});
+            if (option == "--shape") options.shapes.push_back({Shape::parse(value), std::nullopt, {}});
             else if (option == "--plan") {
                 auto plan = SavedPlan::load(value);
-                options.shapes.push_back({plan.shape, std::move(plan), std::nullopt});
+                options.shapes.push_back({plan.shape, std::move(plan), {}});
             } else if (option == "--reference-plan") {
                 options.reference_plans.push_back(SavedPlan::load(value));
             } else if (option == "--suite") {
-                for (auto shape : suite(value)) options.shapes.push_back({shape, std::nullopt, std::nullopt});
+                for (auto shape : suite(value)) options.shapes.push_back({shape, std::nullopt, {}});
             } else if (option == "--results") options.results = value;
             else if (option == "--repeats") options.repeats = integer(value, 100000);
             else if (option == "--warmups") options.warmups = integer(value, 100000);
             else if (option == "--seed") options.seed = integer(value, UINT64_MAX);
             else if (option == "--round") options.round = integer(value, 65000);
+            else if (option == "--gpu-limit-mib") options.device_limit = multiply(integer(value, SIZE_MAX), 1024 * 1024);
+            else if (option == "--host-limit-mib") options.host_limit = multiply(integer(value, SIZE_MAX), 1024 * 1024);
             else if (option == "--device") options.device_id = static_cast<uint32_t>(
                 integer(value.starts_with("0x") ? value.substr(2) : value, 0xffff, 16));
             else if (option == "--uuid") options.uuid = value;
@@ -506,9 +529,9 @@ int main(int argc, char** argv) {
         for (const auto& plan : options.reference_plans) {
             const auto matches = [&](const Request& entry) { return entry.shape == plan.shape; };
             const auto request = std::ranges::find_if(options.shapes, matches);
-            if (std::ranges::count_if(options.shapes, matches) != 1 || request->reference)
+            if (std::ranges::count_if(options.shapes, matches) != 1)
                 throw std::invalid_argument("reference plan must match exactly one comparison shape");
-            request->reference = plan;
+            request->references.push_back(plan);
         }
         const auto device = select_device(options.device_id, options.uuid);
         const Runtime runtime(device);

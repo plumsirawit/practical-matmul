@@ -180,15 +180,17 @@ int main(int argc, char** argv) {
         fs::path ocloc = GEMM_OCLOC;
         fs::path cache = GEMM_CACHE_DIR;
         fs::path results = "results/experiments.jsonl";
-        fs::path load_plan, save_plan;
+        fs::path load_plan, save_plan, leaf_plan;
         uint32_t tile = 16, unroll = 4, grf = 0;
+        std::optional<Shape> geometry;
         OperandSchedule schedule = OperandSchedule::pipeline;
         std::vector<Shape> shapes;
         bool help = command == "--help" || command == "help";
-        bool candidate_limit_given = false;
+        bool candidate_limit_given = false, scratch_limit_given = false;
         for (int i = 2; i < argc; ++i) {
             const std::string_view option = argv[i];
             if (option == "--help") { help = true; continue; }
+            if (option == "--stress-zeros") { settings.stress_zeros = Pattern::structural_zeros; continue; }
             if (option == "--advanced-tiles") { settings.explore_advanced_tiles = true; continue; }
             if (option == "--explore-register-tiles") { settings.explore_register_tiles = true; continue; }
             if (option == "--skip-unavailable") { skip = true; continue; }
@@ -205,8 +207,17 @@ int main(int argc, char** argv) {
             else if (option == "--algorithm") algorithm = value;
             else if (option == "--results") results = value;
             else if (option == "--plan") load_plan = value;
+            else if (option == "--leaf-plan") leaf_plan = value;
             else if (option == "--save-plan") save_plan = value;
             else if (option == "--tile") tile = static_cast<uint32_t>(integer(value, 32));
+            else if (option == "--geometry") geometry = Shape::parse(value);
+            else if (option == "--stress-quadrant") {
+                if (value == "11") settings.stress_zeros = Pattern::structural_zeros;
+                else if (value == "12") settings.stress_zeros = Pattern::structural_zeros_12;
+                else if (value == "21") settings.stress_zeros = Pattern::structural_zeros_21;
+                else if (value == "22") settings.stress_zeros = Pattern::structural_zeros_22;
+                else throw std::invalid_argument("stress quadrant must be 11, 12, 21, or 22");
+            }
             else if (option == "--schedule") schedule = parse_schedule(value);
             else if (option == "--memory") {
                 if (value != "device" && value != "shared") throw std::invalid_argument("memory must be device or shared");
@@ -218,7 +229,10 @@ int main(int argc, char** argv) {
                 candidate_limit_given = true;
             }
             else if (option == "--budget-seconds") settings.budget_seconds = static_cast<unsigned>(integer(value, 86400));
-            else if (option == "--scratch-limit-bytes") settings.scratch_limit = integer(value, SIZE_MAX);
+            else if (option == "--scratch-limit-bytes") {
+                settings.scratch_limit = integer(value, SIZE_MAX);
+                scratch_limit_given = true;
+            }
             else if (option == "--seed") settings.seed = integer(value, UINT64_MAX);
             else if (option == "--repeats") settings.repeats = integer(value, 100000);
             else if (option == "--warmups") settings.warmups = integer(value, 100000);
@@ -231,8 +245,11 @@ int main(int argc, char** argv) {
                 "Device: --device HEX_ID --uuid HEX_UUID --ocloc PATH --target OCLOC_IP --cache DIR\n"
                 "Bench: (--shape N,M,P | --suite smoke|quick|research|opt-in) --algorithm naive|tiled|block_io|block_io_store|block_advanced|split_k|best\n"
                 "       --tile 8|16|32 --unroll 1|4   or   bench --plan PATH\n"
-                "       block_advanced: --schedule serial|prefetch|prefetch_two|pipeline --grf 0|128|256\n"
+                "       block_advanced: --schedule serial|prefetch|prefetch_two|pipeline --grf 0|128|256 [--geometry Y,MR,NR]\n"
                 "Tune:  (--shape N,M,P | --suite NAME) --max-candidates N --budget-seconds N --save-plan PATH [--explore-register-tiles | --advanced-tiles]\n"
+                "       Algebraic plans: strassen|strassen_batched|strassen_grouped|strassen_vector|winograd\n"
+                "                        strassen_fused|strassen_local|strassen_hybrid|strassen_local_packed\n"
+                "       [--leaf-plan PATH] [--save-plan PATH] [--stress-quadrant 11|12|21|22]\n"
                 "       --seed UINT64 --warmups N --repeats N --results PATH --no-timestamps\n"
                 "       --gpu-limit-mib N --host-limit-mib N --scratch-limit-bytes N --memory device|shared\n";
             return 0;
@@ -243,13 +260,17 @@ int main(int argc, char** argv) {
             throw std::invalid_argument("an exploration grid requires tuning");
         if (settings.explore_advanced_tiles && !candidate_limit_given)
             settings.max_candidates = 150;
-        std::optional<SavedPlan> saved;
+        std::optional<SavedPlan> saved, leaf;
         Candidate candidate;
+        const auto advanced = [&](uint32_t default_y) {
+            const auto g = geometry.value_or(Shape{default_y, 8, 2});
+            return Candidate::advanced_tile(g.n, tile, g.m, g.p, schedule, grf);
+        };
         if (command == "bench" || command == "tune") {
             if (!suite_name.empty() && !shapes.empty()) throw std::invalid_argument("choose --shape or --suite");
             if (!suite_name.empty()) shapes = suite(suite_name);
             if (!load_plan.empty()) {
-                if (command != "bench" || searching || !shapes.empty())
+                if (command != "bench" || searching || !shapes.empty() || !leaf_plan.empty())
                     throw std::invalid_argument("--plan is a standalone bench input");
                 saved = SavedPlan::load(load_plan);
                 shapes.push_back(saved->shape);
@@ -261,17 +282,43 @@ int main(int argc, char** argv) {
                     const auto kernel = algorithm == "block_io" ? RegisterKernel::block_io : RegisterKernel::block_io_store;
                     candidate = Candidate::register_tile(kernel, 16, 4, tile, 8, 2, tile);
                 } else if (algorithm == "block_advanced") {
-                    candidate = Candidate::advanced_tile(4, tile, 8, 2, schedule, grf);
+                    candidate = advanced(4);
                 } else if (algorithm == "split_k") {
                     candidate = Candidate::split_k(8, 2);
+                } else if (const auto kind = algebraic_plan(algorithm)) {
+                    if (command != "bench") throw std::invalid_argument("algebraic plans are explicit benchmarks");
+                    if (!leaf_plan.empty()) {
+                        leaf = SavedPlan::load(leaf_plan);
+                        if (leaf->candidate.decomposed())
+                            throw std::invalid_argument("one-level Strassen requires a classical leaf");
+                        candidate = leaf->candidate;
+                        if (target.empty()) target = leaf->target;
+                    } else {
+                        candidate.kind = *kind;
+                        candidate = candidate.combined_products() ? advanced(1) : Candidate::tiled(tile, unroll);
+                    }
+                    candidate.kind = *kind;
                 } else if (algorithm != "naive" && algorithm != "best")
                     throw std::invalid_argument("unknown algorithm " + algorithm);
             }
             if (settings.explore_register_tiles && settings.explore_advanced_tiles)
                 throw std::invalid_argument("choose one exploration grid");
             if (shapes.empty()) throw std::invalid_argument("provide --shape or --suite");
-            if (!save_plan.empty() && (!searching || shapes.size() != 1))
-                throw std::invalid_argument("--save-plan requires one shape and tuning");
+            if (geometry && (saved || leaf ||
+                (algorithm != "block_advanced" && !candidate.combined_products())))
+                throw std::invalid_argument("--geometry applies to a new block_advanced or combined-product plan");
+            if (!leaf_plan.empty() && !leaf)
+                throw std::invalid_argument("--leaf-plan requires an explicit Strassen benchmark");
+            if (candidate.decomposed()) {
+                if (!scratch_limit_given) settings.scratch_limit = 256 * 1024 * 1024;
+                for (auto shape : shapes) {
+                    const auto half = candidate.subproblem(shape);
+                    if (leaf && leaf->shape != half)
+                        throw std::invalid_argument("saved leaf shape must match the half-order subproblem");
+                }
+            }
+            if (!save_plan.empty() && (shapes.size() != 1 || (!searching && !candidate.decomposed())))
+                throw std::invalid_argument("--save-plan requires one shape and tuning or a Strassen benchmark");
             if (!save_plan.empty() && fs::absolute(save_plan).lexically_normal() == fs::absolute(results).lexically_normal())
                 throw std::invalid_argument("saved plan and experiment log must have different paths");
             if (!settings.repeats || !settings.max_candidates || !settings.budget_seconds)
@@ -298,6 +345,9 @@ int main(int argc, char** argv) {
         if (saved && (saved->device_identity != device.identity() ||
                       saved->compiler_version != compiler.version() || saved->target != compiler.target()))
             throw std::runtime_error("saved plan requires the original device, driver, compiler and target");
+        if (leaf && (leaf->device_identity != device.identity() ||
+                     leaf->compiler_version != compiler.version() || leaf->target != compiler.target()))
+            throw std::runtime_error("saved leaf requires the original device, driver, compiler and target");
         bool passed = true;
         for (auto shape : shapes) {
             Experiment experiment(runtime, compiler, settings, shape, results, searching);
@@ -310,7 +360,15 @@ int main(int argc, char** argv) {
                 const auto winner = optimizer.compile(experiment, path);
                 shape_passed = winner.passed();
             } else {
-                shape_passed = experiment.bench(candidate, saved ? std::string_view(saved->cache_key) : std::string_view{});
+                const auto trial = experiment.bench(candidate, saved ? std::string_view(saved->cache_key) : std::string_view{},
+                                                    leaf ? std::string_view(leaf->cache_key) : std::string_view{});
+                shape_passed = trial.passed();
+                if (shape_passed && !save_plan.empty()) {
+                    const SavedPlan record{shape, candidate, device.identity(), compiler.version(),
+                                           compiler.target(), std::string(trial.build.key())};
+                    record.save(save_plan);
+                    std::cout << "saved " << save_plan.string() << '\n';
+                }
             }
             passed = passed && shape_passed;
         }

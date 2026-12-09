@@ -60,6 +60,6 @@ The executable checks every output on the original six held-out cases and the se
 
 Use library verbose flags only in a separate diagnostic run. The tested benchmarks use quiet execution. Each JSONL row preserves the method, version, backend, raw timings, correctness, and hardware and power snapshots. `--shape N,M,P` and `--suite smoke` also support a comparison against the naive kernel alone. The scripts and command examples use a process timeout because the external SYCL queue wait has no timeout argument.
 
-Use `--reference-plan PATH` to include a previous saved plan for a comparison shape. The harness reuses a series when that reference matches the naive kernel or the selected plan. [Example matched comparison](../results/exploration/README.md)
+Use one or more `--reference-plan PATH` options to interleave saved plans for a comparison shape. The first distinct reference is labeled `level-zero-previous`, followed by `level-zero-reference-2` and subsequent numbers. Identical compiled plans share a series. The native device memory budget includes the scratch buffers of all live plans. The default device and host caps are 512 MiB each and can be set with `--gpu-limit-mib` and `--host-limit-mib`. [Classical and Strassen matched comparison](../results/milestone-5/README.md)
 
 Use `--compare-shared` to interleave the selected raw Level Zero plan with the same plan using shared allocations. The shared row reports resident measurements and leaves copy-based end-to-end fields empty. [Milestone 4 matched comparison](../results/milestone-4/README.md)

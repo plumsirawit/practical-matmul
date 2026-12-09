@@ -1,0 +1,45 @@
+Test project /home/sirawit/Documents/practical-matmul/build-baselines
+      Start  1: cpu-core
+ 1/18 Test  #1: cpu-core .........................   Passed    0.00 sec
+      Start  2: gpu-probe
+ 2/18 Test  #2: gpu-probe ........................   Passed    0.03 sec
+      Start  3: gpu-vector-add
+ 3/18 Test  #3: gpu-vector-add ...................   Passed    0.03 sec
+      Start  4: gpu-naive-smoke
+ 4/18 Test  #4: gpu-naive-smoke ..................   Passed    0.08 sec
+      Start  5: gpu-tiled-8-smoke
+ 5/18 Test  #5: gpu-tiled-8-smoke ................   Passed    0.09 sec
+      Start  6: gpu-tiled-16-smoke
+ 6/18 Test  #6: gpu-tiled-16-smoke ...............   Passed    0.11 sec
+      Start  7: gpu-tiled-32-smoke
+ 7/18 Test  #7: gpu-tiled-32-smoke ...............   Passed    0.08 sec
+      Start  8: gpu-tune-and-replay-tails
+ 8/18 Test  #8: gpu-tune-and-replay-tails ........   Passed    0.60 sec
+      Start  9: gpu-block-io-tails
+ 9/18 Test  #9: gpu-block-io-tails ...............   Passed    0.06 sec
+      Start 10: gpu-block-io-store-tails
+10/18 Test #10: gpu-block-io-store-tails .........   Passed    0.09 sec
+      Start 11: gpu-advanced-pipeline
+11/18 Test #11: gpu-advanced-pipeline ............   Passed    0.06 sec
+      Start 12: gpu-advanced-prefetch
+12/18 Test #12: gpu-advanced-prefetch ............   Passed    0.05 sec
+      Start 13: gpu-split-k
+13/18 Test #13: gpu-split-k ......................   Passed    0.07 sec
+      Start 14: gpu-shared
+14/18 Test #14: gpu-shared .......................   Passed    0.06 sec
+      Start 15: gpu-xmx-probe
+15/18 Test #15: gpu-xmx-probe ....................   Passed    0.06 sec
+      Start 16: gpu-strassen-packed
+16/18 Test #16: gpu-strassen-packed ..............   Passed    0.43 sec
+      Start 17: gpu-strassen-batched-replay
+17/18 Test #17: gpu-strassen-batched-replay ......   Passed    0.27 sec
+      Start 18: gpu-external-baselines
+18/18 Test #18: gpu-external-baselines ...........   Passed    0.27 sec
+
+100% tests passed out of 18
+
+Label Time Summary:
+cpu    =   0.00 sec*proc (1 test)
+gpu    =   2.45 sec*proc (17 tests)
+
+Total Test time (real) =   2.47 sec

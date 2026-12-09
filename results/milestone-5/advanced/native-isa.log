@@ -1,0 +1,23 @@
+Intel Xe2 ocloc disasm -device 83951620
+Kernel gemm_strassen_fused in the strassen_local_packed serial 16x2, MR=8, NR=2, K tile=16 plans
+Counts are static instructions, with no weighting for loops or branches.
+
+Order 1024
+  cache key 573ff2899ca6d2
+  compiled spills 0 bytes
+  compiled SLM 14336 bytes
+  2D global loads 3
+  local loads 21
+  local stores 16
+  local fences 1
+  multiply-add instructions 257
+
+Order 2048
+  cache key b5e5720d51cfa24a
+  compiled spills 0 bytes
+  compiled SLM 14336 bytes
+  2D global loads 3
+  local loads 21
+  local stores 16
+  local fences 1
+  multiply-add instructions 257

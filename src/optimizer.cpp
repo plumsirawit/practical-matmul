@@ -15,6 +15,7 @@ namespace {
 constexpr std::string_view plan_v1 = "GEMM_PLAN_1";
 constexpr std::string_view plan_v2 = "GEMM_PLAN_2";
 constexpr std::string_view plan_v3 = "GEMM_PLAN_3";
+constexpr std::string_view plan_v4 = "GEMM_PLAN_4";
 
 void reject(Experiment& experiment, Trial& trial, std::string_view stage,
             Deadline start, std::string_view error) {
@@ -94,14 +95,15 @@ SavedPlan SavedPlan::load(const fs::path& path) {
     auto& c = plan.candidate;
     if (!(input >> version >> shape >> c.group_x >> c.group_y >> c.tile >> c.unroll))
         throw invalid();
-    if (version == plan_v2 || version == plan_v3) {
+    if (version == plan_v2 || version == plan_v3 || version == plan_v4) {
         uint32_t kernel = 0;
         if (!(input >> kernel >> c.rows_per_item >> c.cols_per_item))
             throw invalid();
         c.registers = static_cast<RegisterKernel>(kernel);
-        if (version == plan_v3) {
+        if (version == plan_v3 || version == plan_v4) {
             uint32_t schedule = 0;
-            if (c.registers != RegisterKernel::block_advanced || !(input >> schedule >> c.grf))
+            if (!(input >> schedule >> c.grf) ||
+                (version == plan_v3 && c.registers != RegisterKernel::block_advanced))
                 throw invalid();
             c.schedule = static_cast<OperandSchedule>(schedule);
         } else if (c.registers == RegisterKernel::block_advanced) {
@@ -110,12 +112,18 @@ SavedPlan SavedPlan::load(const fs::path& path) {
     } else if (version != plan_v1) {
         throw invalid();
     }
+    if (version == plan_v4) {
+        uint32_t kind = 0;
+        if (!(input >> kind) || kind == 0) throw invalid();
+        c.kind = static_cast<PlanKind>(kind);
+    }
     if (!(input >> std::quoted(plan.device_identity) >> std::quoted(plan.compiler_version) >>
           std::quoted(plan.target) >> std::quoted(plan.cache_key)) || !(input >> std::ws).eof() ||
         plan.device_identity.empty() || plan.compiler_version.empty() || plan.target.empty() || plan.cache_key.empty())
         throw invalid();
     plan.shape = Shape::parse(shape);
     c.validate();
+    if (c.decomposed()) static_cast<void>(c.subproblem(plan.shape));
     return plan;
 }
 
@@ -130,12 +138,13 @@ void SavedPlan::save(const fs::path& path) const {
         const auto& c = candidate;
         const bool register_tile = c.registers != RegisterKernel::none;
         const bool advanced = c.registers == RegisterKernel::block_advanced;
-        out << (advanced ? plan_v3 : register_tile ? plan_v2 : plan_v1) << '\n' << shape.text() << '\n'
+        out << (c.decomposed() ? plan_v4 : advanced ? plan_v3 : register_tile ? plan_v2 : plan_v1) << '\n' << shape.text() << '\n'
             << c.group_x << ' ' << c.group_y << ' ' << c.tile << ' ' << c.unroll;
-        if (register_tile)
+        if (register_tile || c.decomposed())
             out << ' ' << static_cast<uint32_t>(c.registers) << ' ' << c.rows_per_item << ' ' << c.cols_per_item;
-        if (advanced)
+        if (advanced || c.decomposed())
             out << ' ' << static_cast<uint32_t>(c.schedule) << ' ' << c.grf;
+        if (c.decomposed()) out << ' ' << static_cast<uint32_t>(c.kind);
         out << '\n'
             << std::quoted(device_identity) << '\n' << std::quoted(compiler_version) << '\n'
             << std::quoted(target) << '\n' << std::quoted(cache_key) << '\n';
@@ -278,7 +287,7 @@ Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const 
     const auto baseline_ns = baseline && baseline->passed() ? median(baseline->resident) : INFINITY;
     const auto validation_speedup = baseline_ns / median(winner.resident);
     const SavedPlan saved{experiment.shape, winner.candidate, device_.identity(), compiler_.version(),
-                         compiler_.target(), winner.build.build.key};
+                         compiler_.target(), std::string(winner.build.key())};
     saved.save(save_to);
     experiment.log(winner, "selection", search_ns, json::object({
         {"reason", json::quote(fallback ? "verified_naive_fallback" :

@@ -1,0 +1,32 @@
+
+packed 256
+validation 256,256,256 strassen 16x2 unroll=16 k=16 per-item=8x1 pipeline grf=0 median=106.102 us
+saved results/milestone-5/packed-256.plan
+
+batched 256
+validation 256,256,256 strassen_batched 16x2 unroll=16 k=16 per-item=8x1 pipeline grf=0 median=89.6245 us
+saved results/milestone-5/batched-256.plan
+
+packed 512
+validation 512,512,512 strassen 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=175.571 us
+saved results/milestone-5/packed-512.plan
+
+batched 512
+validation 512,512,512 strassen_batched 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=237.22 us
+saved results/milestone-5/batched-512.plan
+
+packed 1024
+validation 1024,1024,1024 strassen 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=1256.43 us
+saved results/milestone-5/packed-1024.plan
+
+batched 1024
+validation 1024,1024,1024 strassen_batched 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=1344.45 us
+saved results/milestone-5/batched-1024.plan
+
+packed 2048
+validation 2048,2048,2048 strassen 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=5195.03 us
+saved results/milestone-5/packed-2048.plan
+
+batched 2048
+validation 2048,2048,2048 strassen_batched 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=5438.15 us
+saved results/milestone-5/batched-2048.plan

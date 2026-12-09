@@ -1,0 +1,5 @@
+validation 2032,2048,2048 strassen_local_packed 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 median=25189.2 us
+validation 2048,2032,2048 strassen_local_packed 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 median=24658.7 us
+validation 2048,2048,2032 strassen_local_packed 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 median=24908.1 us
+validation 2032,2032,2032 strassen_local_packed 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 median=24800.3 us
+validation 2048,2048,2048 strassen_local_packed 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=47434.3 us

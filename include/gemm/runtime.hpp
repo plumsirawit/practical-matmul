@@ -91,7 +91,7 @@ class Runtime {
 public:
     explicit Runtime(const Device& device);
     Buffer allocate(size_t size, AllocationKind kind = AllocationKind::device) const;
-    List list() const;
+    List list(ze_command_list_flags_t flags = 0) const;
     void submit(const List& list) const;
     Module module(std::string_view binary, std::string& build_log, ze_module_format_t format = ZE_MODULE_FORMAT_NATIVE) const;
     const Device& device() const { return device_; }

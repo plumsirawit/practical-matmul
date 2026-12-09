@@ -1,0 +1,48 @@
+
+Stress with results/milestone-4/medium.plan
+validation 256,256,256 block_advanced 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=43.391 us
+Validation passed
+
+Stress with results/milestone-5/packed-256.plan
+validation 256,256,256 strassen 16x2 unroll=16 k=16 per-item=8x1 pipeline grf=0 failed: incorrect disjoint_quadrant_support output at flat index 7168
+Validation exit code 1
+
+Stress with results/milestone-5/batched-256.plan
+validation 256,256,256 strassen_batched 16x2 unroll=16 k=16 per-item=8x1 pipeline grf=0 failed: incorrect disjoint_quadrant_support output at flat index 7168
+Validation exit code 1
+
+Stress with results/milestone-4/square.plan
+validation 512,512,512 block_advanced 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=105.344 us
+Validation passed
+
+Stress with results/milestone-5/packed-512.plan
+validation 512,512,512 strassen 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 failed: incorrect disjoint_quadrant_support output at flat index 104
+Validation exit code 1
+
+Stress with results/milestone-5/batched-512.plan
+validation 512,512,512 strassen_batched 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 failed: incorrect disjoint_quadrant_support output at flat index 104
+Validation exit code 1
+
+Stress with results/milestone-4/large.plan
+validation 1024,1024,1024 block_advanced 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=1184.71 us
+Validation passed
+
+Stress with results/milestone-5/packed-1024.plan
+validation 1024,1024,1024 strassen 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 failed: incorrect disjoint_quadrant_support output at flat index 1
+Validation exit code 1
+
+Stress with results/milestone-5/batched-1024.plan
+validation 1024,1024,1024 strassen_batched 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 failed: incorrect disjoint_quadrant_support output at flat index 1
+Validation exit code 1
+
+Stress with results/milestone-5/classic-2048.plan
+validation 2048,2048,2048 block_advanced 16x8 unroll=16 k=16 per-item=16x1 pipeline grf=0 median=4437.29 us
+Validation passed
+
+Stress with results/milestone-5/packed-2048.plan
+validation 2048,2048,2048 strassen 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 failed: incorrect disjoint_quadrant_support output at flat index 0
+Validation exit code 1
+
+Stress with results/milestone-5/batched-2048.plan
+validation 2048,2048,2048 strassen_batched 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 failed: incorrect disjoint_quadrant_support output at flat index 0
+Validation exit code 1

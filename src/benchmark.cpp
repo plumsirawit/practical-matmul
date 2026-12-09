@@ -32,10 +32,16 @@ double percentile(const std::vector<double>& sorted, double p) {
     return sorted[index] + (sorted[std::min(index + 1, sorted.size() - 1)] - sorted[index]) *
            (position - static_cast<double>(index));
 }
+size_t host_reservation(Shape shape, const Sizes& sizes, const Settings& settings, bool searching) {
+    const auto staging = settings.shared_allocations ? 0 : sizes.device_bytes();
+    const auto reference = add(multiply(sizes.case_bytes(), searching ? 2 : 1), multiply(shape.p, sizeof(int64_t)));
+    return add(staging, reference);
+}
+
 Sizes checked_workspace(Shape shape, const Device& device, const Settings& settings, const Environment& env, bool searching) {
     const Sizes sizes(shape);
     const auto device_bytes = sizes.device_bytes();
-    const auto host_bytes = add(settings.shared_allocations ? 0 : device_bytes, add(multiply(sizes.case_bytes(), searching ? 2 : 1), multiply(shape.p, sizeof(int64_t))));
+    const auto host_bytes = host_reservation(shape, sizes, settings, searching);
     if (device_bytes > settings.device_limit || host_bytes > settings.host_limit)
         throw std::invalid_argument("shape " + shape.text() + " exceeds configured GPU or host memory budget");
     if (env.available_memory && add(device_bytes, host_bytes) > env.available_memory / 2)
@@ -54,7 +60,9 @@ std::string settings_json(const Settings& settings) {
         {"max_candidates", to_string(settings.max_candidates)}, {"search_budget_seconds", to_string(settings.budget_seconds)},
         {"timestamps", json::boolean(settings.timestamps)},
         {"explore_register_tiles", json::boolean(settings.explore_register_tiles)},
-        {"explore_advanced_tiles", json::boolean(settings.explore_advanced_tiles)}});
+        {"explore_advanced_tiles", json::boolean(settings.explore_advanced_tiles)},
+        {"stress_zeros", json::boolean(settings.stress_zeros.has_value())},
+        {"stress_pattern", settings.stress_zeros ? quote(name(*settings.stress_zeros)) : "null"}});
 }
 
 void check_deadline(Deadline deadline) {
@@ -142,6 +150,12 @@ Experiment::Experiment(const Runtime& runtime, const Compiler& compiler, const S
       workspace_(runtime, checked_workspace(shape, runtime.device(), settings, environment_, searching), settings.shared_allocations),
       run_id_(utc_now() + "-" + to_string(getpid()) + "-" + hex(Clock::now().time_since_epoch().count())),
       device_json_(runtime.device().json()), settings_json_(settings_json(settings)) {
+    scratch_limit_ = std::min({settings_.scratch_limit, settings_.device_limit - sizes_.device_bytes(),
+                              static_cast<size_t>(runtime_.device().properties.maxMemAllocSize)});
+    if (environment_.available_memory) {
+        const auto reserved = add(sizes_.device_bytes(), host_reservation(shape, sizes_, settings_, searching));
+        scratch_limit_ = std::min(scratch_limit_, environment_.available_memory / 2 - reserved);
+    }
     if (!results.empty()) {
         if (results.has_parent_path()) fs::create_directories(results.parent_path());
         log_.open(results, std::ios::app);
@@ -151,7 +165,7 @@ Experiment::Experiment(const Runtime& runtime, const Compiler& compiler, const S
 
 void Experiment::build(Trial& trial, Deadline deadline) const {
     try {
-        trial.plan = std::make_unique<ExecutionPlan>(runtime_, workspace_, compiler_, shape, trial.candidate, deadline, trial.build);
+        trial.plan = std::make_unique<ExecutionPlan>(runtime_, workspace_, compiler_, shape, trial.candidate, deadline, trial.build, scratch_limit_);
     } catch (const Cancelled& error) {
         trial.failure = error.what();
         throw;
@@ -184,6 +198,11 @@ void Experiment::validate_final(std::span<Trial*> trials) const {
         const auto test = reference(shape, validation_patterns[i], case_seed(settings_.seed, Stage::validation, i));
         for (auto trial : trials) validate(*trial, test);
     }
+    if (settings_.stress_zeros && std::ranges::any_of(trials, [](auto trial) { return trial->passed(); })) {
+        const auto test = reference(shape, *settings_.stress_zeros,
+                                    case_seed(settings_.seed, Stage::validation, validation_patterns.size()));
+        for (auto trial : trials) validate(*trial, test);
+    }
 }
 
 void Trial::clear_measurements() {
@@ -193,6 +212,10 @@ void Trial::clear_measurements() {
     profile_host.clear();
     profile_global.clear();
     profile_context.clear();
+    plan_span.clear();
+    plan_transforms.clear();
+    plan_products.clear();
+    plan_recombine.clear();
     profile_issue.clear();
 }
 
@@ -246,11 +269,27 @@ void Experiment::measure(std::span<Trial*> trials, Measurement mode, Deadline de
     }
     if (!settings_.timestamps) return;
     for (auto trial : order) {
-        if (!runtime_.device().timer_hz || !runtime_.device().properties.kernelTimestampValidBits) {
-            trial->profile_issue = "device reports no kernel timestamp capability";
+        const auto& device = runtime_.device();
+        const auto bits = trial->candidate.decomposed() ? device.properties.timestampValidBits :
+                                                             device.properties.kernelTimestampValidBits;
+        if (!device.timer_hz || !bits) {
+            trial->profile_issue = "device reports no timestamp capability for the plan";
             continue;
         }
         try {
+            if (trial->candidate.decomposed()) {
+                for (const auto& sample : trial->plan->profile_plan(repeats)) {
+                    trial->profile_host.push_back(sample.host_ns);
+                    trial->plan_span.push_back(sample.span_ns);
+                    trial->plan_transforms.push_back(sample.transform_ns);
+                    trial->plan_products.push_back(sample.products_ns);
+                    trial->plan_recombine.push_back(sample.recombine_ns);
+                    if (sample.span_ns <= 0 || sample.span_ns > sample.host_ns ||
+                        std::abs(sample.span_ns - sample.transform_ns - sample.products_ns - sample.recombine_ns) > 1.0)
+                        trial->profile_issue = "device timeline failed the profiling sanity bounds";
+                }
+                continue;
+            }
             for (const auto sample : trial->plan->profile(repeats)) {
                 trial->profile_host.push_back(sample.host_ns);
                 trial->profile_global.push_back(sample.global_ns);
@@ -292,17 +331,25 @@ void Experiment::log(const Trial& trial, std::string_view stage, double search_n
         {"candidate", trial.candidate.json()}, {"stage", quote(stage)}, {"selection", selection}, {"passed", json::boolean(trial.passed())},
         {"verification", json::array(cases)}, {"failure", trial.failure.empty() ? "null" : quote(trial.failure)},
         {"memory_mode", quote(workspace_.shared() ? "shared_allocations" : "device_buffers_pinned_host_copies")},
-        {"peak_requested_level_zero_bytes", to_string(multiply(workspace_.shared() ? 1 : 2, sizes_.device_bytes()))},
+        {"peak_requested_level_zero_bytes", to_string(add(multiply(workspace_.shared() ? 1 : 2, sizes_.device_bytes()), build.scratch_bytes))},
         {"device_buffer_bytes", to_string(workspace_.shared() ? 0 : sizes_.device_bytes())},
         {"shared_buffer_bytes", to_string(workspace_.shared() ? sizes_.device_bytes() : 0)},
         {"host_staging_bytes", to_string(workspace_.shared() ? 0 : sizes_.device_bytes())},
-        {"global_scratch_bytes", "0"}, {"requested_slm_bytes_per_group", to_string(trial.candidate.slm())},
+        {"global_scratch_bytes", to_string(build.scratch_bytes)}, {"dispatch_count", to_string(build.dispatch_count)},
+        {"barrier_count", to_string(build.barrier_count)},
+        {"requested_slm_bytes_per_group", to_string(trial.candidate.slm())},
         {"compiled_slm_bytes", to_string(build.local_bytes)}, {"compiled_private_bytes", to_string(build.private_bytes)},
         {"compiled_spill_bytes", to_string(build.spill_bytes)}, {"compiled_max_group_size", to_string(build.kernel_group_limit)}, {"compiler", quote(compiler_.version())},
-        {"toolchain_files", compiler_.toolchain()}, {"module_format", quote("native-zebin")}, {"cache_key", quote(build.build.key)},
-        {"compiler_flags", quote(build.build.flags)}, {"cache_hit", json::boolean(build.build.cache_hit)},
+        {"toolchain_files", compiler_.toolchain()}, {"module_format", quote("native-zebin")}, {"cache_key", quote(build.key())},
+        {"leaf_cache_key", trial.candidate.decomposed() ? quote(build.leaf_key()) : "null"},
+        {"product_cache_key", trial.candidate.decomposed() ? quote(build.build.key) : "null"},
+        {"transform_cache_key", build.transforms.key.empty() ? "null" : quote(build.transforms.key)},
+        {"compiler_flags", quote(build.build.flags)}, {"cache_hit", json::boolean(build.cache_hit())},
         {"compiler_log", quote(build.build.compiler_log)}, {"module_log", quote(build.module_log)},
-        {"offline_compile_ns", number(build.build.offline_ns)}, {"module_create_ns", number(build.module_ns)},
+        {"transform_compiler_flags", quote(build.transforms.flags)},
+        {"transform_compiler_log", quote(build.transforms.compiler_log)}, {"transform_module_log", quote(build.transforms_module_log)},
+        {"offline_compile_ns", number(build.offline_ns())},
+        {"module_create_ns", number(build.module_ns + build.transforms_module_ns)},
         {"plan_setup_ns", number(build.setup_ns)}, {"search_ns", number(search_ns)},
         {"measurement_warmups", to_string(warmup_count(settings_, mode))},
         {"measurement_repeats_requested", to_string(sample_count(settings_, mode))},
@@ -312,6 +359,9 @@ void Experiment::log(const Trial& trial, std::string_view stage, double search_n
         {"resident", distribution(trial.resident)}, {"end_to_end", distribution(trial.end_to_end)},
         {"profiled_host", distribution(trial.profile_host)}, {"kernel_global", distribution(trial.profile_global)},
         {"kernel_context", distribution(trial.profile_context)}, {"profile_issue", quote(trial.profile_issue)},
+        {"device_plan_timeline", trial.plan_span.empty() ? "null" : object({
+            {"span", distribution(trial.plan_span)}, {"transforms", distribution(trial.plan_transforms)},
+            {"products", distribution(trial.plan_products)}, {"recombine", distribution(trial.plan_recombine)}})},
         {"effective_gflops", std::isfinite(ns) ? number(2.0 * shape.n * shape.m * shape.p / ns) : "null"}});
     if (log_.is_open()) {
         log_ << row << std::endl;
@@ -330,13 +380,15 @@ void Experiment::log(const Trial& trial, std::string_view stage, double search_n
     std::cout << '\n';
 }
 
-bool Experiment::bench(Candidate candidate, std::string_view required_cache_key) {
+Trial Experiment::bench(Candidate candidate, std::string_view required_cache_key, std::string_view required_leaf_key) {
     Trial trial(candidate);
     std::array trials{&trial};
     try {
         build(trial);
-        if (trial.passed() && !required_cache_key.empty() && trial.build.build.key != required_cache_key)
+        if (trial.passed() && !required_cache_key.empty() && trial.build.key() != required_cache_key)
             throw std::runtime_error("saved plan cache key differs; source, compiler, flags, or device changed");
+        if (trial.passed() && !required_leaf_key.empty() && trial.build.leaf_key() != required_leaf_key)
+            throw std::runtime_error("saved Strassen leaf cache key differs from the compiled leaf");
         final_benchmark(trials);
     } catch (const std::exception& error) {
         trial.failure = error.what();
@@ -344,7 +396,7 @@ bool Experiment::bench(Candidate candidate, std::string_view required_cache_key)
         throw;
     }
     log(trial, "validation");
-    return trial.passed();
+    return trial;
 }
 
 std::vector<Shape> suite(std::string_view wanted) {

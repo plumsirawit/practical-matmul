@@ -116,16 +116,28 @@ Compiler::Compiler(fs::path executable, fs::path cache, std::string target,
         throw std::runtime_error("ocloc --version failed (" + std::to_string(status) + "): " + version_);
 }
 
+std::string Compiler::flags(std::string_view defines) const {
+    return "-device " + target_ + " -64 --format zebin -exclude_ir -output_no_suffix -options -cl-std=CL1.2" +
+           std::string(defines);
+}
+
+std::string Compiler::manifest(std::string_view source, std::string_view specialization, std::string_view flags) const {
+    return json::object({{"cache_format", "1"}, {"ocloc_path", json::quote(executable_.string())},
+        {"ocloc_version", json::quote(version_)}, {"toolchain_files", toolchain_}, {"device", json::quote(identity_)}, {"module_format", json::quote("native-zebin")},
+        {"flags", json::quote(flags)}, {"specialization", json::quote(specialization)}, {"source", json::quote(source)}});
+}
+
+std::string Compiler::key(std::string_view source, std::string_view specialization, std::string_view defines) const {
+    return fingerprint(manifest(source, specialization, flags(defines)));
+}
+
 void Compiler::build(std::string_view source, std::string_view specialization, std::string_view defines,
                      Deadline deadline, Build& output) const {
     check_cancelled();
     if (Clock::now() >= deadline) throw BudgetExpired();
     const std::string opencl = "-cl-std=CL1.2" + std::string(defines);
-    output.flags = "-device " + target_ +
-        " -64 --format zebin -exclude_ir -output_no_suffix -options " + opencl;
-    const std::string manifest = json::object({{"cache_format", "1"}, {"ocloc_path", json::quote(executable_.string())},
-        {"ocloc_version", json::quote(version_)}, {"toolchain_files", toolchain_}, {"device", json::quote(identity_)}, {"module_format", json::quote("native-zebin")},
-        {"flags", json::quote(output.flags)}, {"specialization", json::quote(specialization)}, {"source", json::quote(source)}});
+    output.flags = flags(defines);
+    const auto manifest = this->manifest(source, specialization, output.flags);
     output.key = fingerprint(manifest);
     const auto entry = cache_ / output.key;
     auto read_entry = [&] {

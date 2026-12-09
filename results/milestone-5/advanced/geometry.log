@@ -1,0 +1,72 @@
+
+strassen_fused 1,8,2 pipeline 16 0
+validation 1024,1024,1024 strassen_fused 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=1806.8 us
+
+strassen_fused 2,8,2 serial 16 0
+validation 1024,1024,1024 strassen_fused 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 median=1392.55 us
+
+strassen_fused 2,16,1 prefetch 32 0
+validation 1024,1024,1024 strassen_fused 16x2 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=2299.85 us
+
+strassen_fused 4,16,1 prefetch 32 0
+validation 1024,1024,1024 strassen_fused 16x4 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=1740.46 us
+
+strassen_fused 1,16,1 serial 32 0
+validation 1024,1024,1024 strassen_fused 16x1 unroll=32 k=32 per-item=16x1 serial grf=0 median=6902.47 us
+
+strassen_hybrid 1,8,2 pipeline 16 0
+validation 1024,1024,1024 strassen_hybrid 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=798.826 us
+
+strassen_hybrid 2,8,2 serial 16 0
+validation 1024,1024,1024 strassen_hybrid 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 median=1266.6 us
+
+strassen_hybrid 2,16,1 prefetch 32 0
+validation 1024,1024,1024 strassen_hybrid 16x2 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=1230.69 us
+
+strassen_hybrid 4,16,1 prefetch 32 0
+validation 1024,1024,1024 strassen_hybrid 16x4 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=1223.48 us
+
+strassen_hybrid 1,16,1 serial 32 0
+validation 1024,1024,1024 strassen_hybrid 16x1 unroll=32 k=32 per-item=16x1 serial grf=0 median=1253.46 us
+
+strassen_local 1,8,2 pipeline 16 0
+validation 1024,1024,1024 strassen_local 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=2116.07 us
+
+strassen_local 2,8,2 serial 16 0
+validation 1024,1024,1024 strassen_local 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 median=1117.23 us
+
+strassen_local 2,16,1 prefetch 32 0
+validation 1024,1024,1024 strassen_local 16x2 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=7512.68 us
+
+strassen_local 4,16,1 prefetch 32 0
+validation 1024,1024,1024 strassen_local 16x4 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=3932.5 us
+
+strassen_local 1,16,1 serial 32 0
+validation 1024,1024,1024 strassen_local 16x1 unroll=32 k=32 per-item=16x1 serial grf=0 median=4488.19 us
+
+strassen_local_packed 1,8,2 pipeline 16 0
+validation 1024,1024,1024 strassen_local_packed 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 median=895.595 us
+
+strassen_local_packed 2,8,2 serial 16 0
+validation 1024,1024,1024 strassen_local_packed 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 median=811.176 us
+
+strassen_local_packed 2,16,1 prefetch 32 0
+validation 1024,1024,1024 strassen_local_packed 16x2 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=1162.64 us
+
+strassen_local_packed 4,16,1 prefetch 32 0
+validation 1024,1024,1024 strassen_local_packed 16x4 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=1053.5 us
+
+strassen_local_packed 1,16,1 serial 32 0
+validation 1024,1024,1024 strassen_local_packed 16x1 unroll=32 k=32 per-item=16x1 serial grf=0 median=1268.73 us
+
+strassen_fused 1,8,2 pipeline 16 256
+validation 1024,1024,1024 strassen_fused 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=256 median=1808.99 us
+
+strassen_fused 2,16,1 prefetch 32 256
+validation 1024,1024,1024 strassen_fused 16x2 unroll=32 k=32 per-item=16x1 prefetch grf=256 median=1429.44 us
+
+strassen_local 1,8,2 pipeline 16 256
+validation 1024,1024,1024 strassen_local 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=256 median=1007.72 us
+
+strassen_local 2,16,1 prefetch 32 256
+validation 1024,1024,1024 strassen_local 16x2 unroll=32 k=32 per-item=16x1 prefetch grf=256 median=1064.52 us

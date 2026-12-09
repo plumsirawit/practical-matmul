@@ -45,3 +45,9 @@ The external comparison adds Intel oneMKL and oneDNN on the same Arc GPU, using 
 ## Milestone 4
 
 Six matched rounds compare the advanced classical kernels with prior Level Zero plans, shared allocations, oneMKL, and oneDNN. [Milestone 4 report](milestone-4/README.md)
+
+## Milestone 5
+
+Matched GPU rounds compare two one-level Strassen schedules with tuned classical GEMM, oneMKL, and oneDNN. The run records also contain device phase timings, scratch use, and structural-zero numerical checks. [Milestone 5 report](milestone-5/README.md)
+
+The follow-up measures seven additional one-level variants and checks structural-zero cancellation in each output quadrant. [Advanced one-level results](milestone-5/advanced/README.md)

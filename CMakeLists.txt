@@ -91,7 +91,27 @@ if(BUILD_TESTING)
     add_test(NAME gpu-shared COMMAND gemm bench --algorithm block_advanced --schedule pipeline
         --shape 19,17,23 --memory shared --repeats 10 --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
     add_test(NAME gpu-xmx-probe COMMAND gemm xmx-probe --skip-unavailable)
-    set_tests_properties(gpu-probe gpu-vector-add gpu-naive-smoke gpu-tiled-8-smoke
+    add_test(NAME gpu-strassen-packed COMMAND gemm bench --algorithm strassen
+        --shape 2,2,2 --shape 34,34,34 --repeats 10
+        --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+    add_test(NAME gpu-strassen-batched-replay COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/strassen_replay.sh"
+        "$<TARGET_FILE:gemm>" "${CMAKE_CURRENT_BINARY_DIR}")
+    foreach(plan IN ITEMS strassen_grouped strassen_vector)
+        add_test(NAME gpu-${plan} COMMAND gemm bench --algorithm ${plan}
+            --shape 34,34,34 --shape 128,128,128 --repeats 10
+            --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+    endforeach()
+    foreach(plan IN ITEMS strassen_fused strassen_hybrid strassen_local strassen_local_packed)
+        add_test(NAME gpu-${plan} COMMAND gemm bench --algorithm ${plan}
+            --shape 66,72,80 --repeats 10
+            --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+    endforeach()
+    add_test(NAME gpu-winograd-tails COMMAND gemm bench --algorithm winograd
+        --shape 1,1,1 --shape 35,67,19 --shape 65,64,64 --repeats 10
+        --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+    set_tests_properties(gpu-strassen-packed gpu-strassen-batched-replay gpu-probe gpu-vector-add gpu-naive-smoke gpu-tiled-8-smoke
+        gpu-strassen_grouped gpu-strassen_vector gpu-strassen_fused gpu-strassen_hybrid gpu-strassen_local
+        gpu-strassen_local_packed gpu-winograd-tails
         gpu-block-io-tails gpu-block-io-store-tails gpu-advanced-pipeline gpu-advanced-prefetch
         gpu-split-k gpu-shared gpu-xmx-probe gpu-tiled-16-smoke gpu-tiled-32-smoke gpu-tune-and-replay-tails PROPERTIES
         LABELS gpu SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 45)

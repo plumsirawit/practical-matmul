@@ -52,6 +52,10 @@ std::string_view name(Pattern pattern) {
     case Pattern::zeros: return "zero_left_operand";
     case Pattern::identity: return "rectangular_identity_left_operand";
     case Pattern::cancellation: return "near_cancellation";
+    case Pattern::structural_zeros: return "disjoint_quadrant_support";
+    case Pattern::structural_zeros_12: return "disjoint_quadrant_support_12";
+    case Pattern::structural_zeros_21: return "disjoint_quadrant_support_21";
+    case Pattern::structural_zeros_22: return "disjoint_quadrant_support_22";
     }
     throw std::logic_error("invalid input pattern");
 }
@@ -82,6 +86,18 @@ TestCase reference(Shape shape, Pattern pattern, uint64_t seed, Deadline deadlin
         std::ranges::fill(a, 0.0f);
         if (pattern == Pattern::identity)
             for (size_t i = 0; i < std::min(shape.n, shape.m); ++i) a[i * shape.m + i] = 1.0f;
+    }
+    if (pattern >= Pattern::structural_zeros && pattern <= Pattern::structural_zeros_22) {
+        // Zero the left block of the chosen A block row and the lower
+        // block of the chosen B block column. Each term in that C block vanishes.
+        const auto quadrant = static_cast<unsigned>(pattern) - static_cast<unsigned>(Pattern::structural_zeros);
+        const size_t clip_n = shape.n / 2, clip_p = shape.p / 2;
+        const size_t row_begin = quadrant / 2 ? clip_n : 0, row_end = quadrant / 2 ? shape.n : clip_n;
+        const size_t col_begin = quadrant % 2 ? clip_p : 0, col_end = quadrant % 2 ? shape.p : clip_p;
+        for (size_t i = row_begin; i < row_end; ++i)
+            std::fill_n(a.begin() + i * shape.m, shape.m / 2, 0.0f);
+        for (size_t k = shape.m / 2; k < shape.m; ++k)
+            std::fill_n(b.begin() + k * shape.p + col_begin, col_end - col_begin, 0.0f);
     }
     if (pattern == Pattern::cancellation) {
         for (size_t i = 0; i < shape.n; ++i)

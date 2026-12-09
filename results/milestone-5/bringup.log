@@ -1,0 +1,9 @@
+2026-12-09T06:11:08+01:00
+validation 2,2,2 strassen 16x16 unroll=4 median=41.6245 us
+validation 34,34,34 strassen 16x16 unroll=4 median=65.216 us
+validation 128,128,128 strassen 16x16 unroll=4 median=96.5385 us
+validation 34,34,34 strassen_batched 16x16 unroll=4 median=74.152 us
+saved build/strassen-tail-smoke.plan
+validation 34,34,34 strassen_batched 16x16 unroll=4 median=65.7175 us
+error: one-level Strassen requires a positive even square order
+validation 34,34,34 strassen 16x16 unroll=4 failed: Strassen scratch requires 25536 bytes, exceeding the plan memory budget

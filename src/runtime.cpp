@@ -235,10 +235,11 @@ Runtime::Runtime(const Device& device) : device_(device) {
 
 Buffer Runtime::allocate(size_t size, AllocationKind kind) const { return Buffer(context(), device_, size, kind); }
 
-List Runtime::list() const {
+List Runtime::list(ze_command_list_flags_t flags) const {
     List result;
     ze_command_list_desc_t desc{};
     desc.stype = ZE_STRUCTURE_TYPE_COMMAND_LIST_DESC;
+    desc.flags = flags;
     desc.commandQueueGroupOrdinal = device_.queue_ordinal;
     check(zeCommandListCreate(context(), device_.handle, &desc, result.put()), "zeCommandListCreate");
     return result;

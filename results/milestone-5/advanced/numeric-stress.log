@@ -1,0 +1,72 @@
+
+results/milestone-4/large.plan C11
+validation 1024,1024,1024 block_advanced 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=1387.77 us
+PASS
+
+results/milestone-5/packed-1024.plan C11
+validation 1024,1024,1024 strassen 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 failed: incorrect disjoint_quadrant_support output at flat index 1
+Validation exit code 1
+
+results/milestone-5/advanced/winograd-1024.plan C11
+validation 1024,1024,1024 winograd 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=1347.87 us
+PASS
+
+results/milestone-4/large.plan C12
+validation 1024,1024,1024 block_advanced 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=1419.42 us
+PASS
+
+results/milestone-5/packed-1024.plan C12
+validation 1024,1024,1024 strassen 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=1317.09 us
+PASS
+
+results/milestone-5/advanced/winograd-1024.plan C12
+validation 1024,1024,1024 winograd 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=1296.79 us
+PASS
+
+results/milestone-4/large.plan C21
+validation 1024,1024,1024 block_advanced 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=1407.73 us
+PASS
+
+results/milestone-5/packed-1024.plan C21
+validation 1024,1024,1024 strassen 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=1325.12 us
+PASS
+
+results/milestone-5/advanced/winograd-1024.plan C21
+validation 1024,1024,1024 winograd 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 failed: incorrect disjoint_quadrant_support_21 output at flat index 524288
+Validation exit code 1
+
+results/milestone-4/large.plan C22
+validation 1024,1024,1024 block_advanced 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=1209.28 us
+PASS
+
+results/milestone-5/packed-1024.plan C22
+validation 1024,1024,1024 strassen 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 failed: incorrect disjoint_quadrant_support_22 output at flat index 524807
+Validation exit code 1
+
+results/milestone-5/advanced/winograd-1024.plan C22
+validation 1024,1024,1024 winograd 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 failed: incorrect disjoint_quadrant_support_22 output at flat index 524808
+Validation exit code 1
+
+results/milestone-5/advanced/strassen_grouped-1024.plan C11
+validation 1024,1024,1024 strassen_grouped 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 failed: incorrect disjoint_quadrant_support output at flat index 1
+Validation exit code 1
+
+results/milestone-5/advanced/strassen_vector-1024.plan C11
+validation 1024,1024,1024 strassen_vector 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 failed: incorrect disjoint_quadrant_support output at flat index 1
+Validation exit code 1
+
+results/milestone-5/advanced/strassen_fused-1024.plan C11
+validation 1024,1024,1024 strassen_fused 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 failed: incorrect disjoint_quadrant_support output at flat index 1
+Validation exit code 1
+
+results/milestone-5/advanced/strassen_hybrid-1024.plan C11
+validation 1024,1024,1024 strassen_hybrid 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=0 failed: incorrect disjoint_quadrant_support output at flat index 1
+Validation exit code 1
+
+results/milestone-5/advanced/strassen_local-1024.plan C11
+validation 1024,1024,1024 strassen_local 16x1 unroll=16 k=16 per-item=8x2 pipeline grf=256 failed: incorrect disjoint_quadrant_support output at flat index 1
+Validation exit code 1
+
+results/milestone-5/advanced/strassen_local_packed-1024.plan C11
+validation 1024,1024,1024 strassen_local_packed 16x2 unroll=16 k=16 per-item=8x2 serial grf=0 failed: incorrect disjoint_quadrant_support output at flat index 1
+Validation exit code 1
