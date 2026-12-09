@@ -56,6 +56,7 @@ std::string_view name(Pattern pattern) {
     case Pattern::structural_zeros_12: return "disjoint_quadrant_support_12";
     case Pattern::structural_zeros_21: return "disjoint_quadrant_support_21";
     case Pattern::structural_zeros_22: return "disjoint_quadrant_support_22";
+    case Pattern::coefficient_imbalance: return "coefficient_imbalance";
     }
     throw std::logic_error("invalid input pattern");
 }
@@ -107,6 +108,17 @@ TestCase reference(Shape shape, Pattern pattern, uint64_t seed, Deadline deadlin
                 b[k * shape.p + j] = b[(k - 1) * shape.p + j] * 0.99999f;
         if ((shape.m & 1U) && shape.m > 1)
             for (size_t i = 0; i < shape.n; ++i) a[(i + 1) * shape.m - 1] = 0;
+    }
+    if (pattern == Pattern::coefficient_imbalance) {
+        // Large entries occupy opposite K halves. The true contraction
+        // only pairs a large entry with a small entry.
+        const auto cut = ceil_div(shape.m, 2);
+        const auto large = [](float x) { return 0.5f + 0.5f * std::abs(x); };
+        constexpr auto small = 0x1p-12f;
+        for (size_t i = 0; i < a.size(); ++i)
+            a[i] = i % shape.m < cut ? large(a[i]) : small * a[i];
+        for (size_t i = 0; i < b.size(); ++i)
+            b[i] = i / shape.p < cut ? small * b[i] : large(b[i]);
     }
 
     if (pattern == Pattern::exact) {

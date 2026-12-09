@@ -112,6 +112,12 @@ if(BUILD_TESTING)
     add_test(NAME gpu-grouped-order-tails COMMAND gemm bench --algorithm block_advanced --geometry 2,8,2
         --row-group 4 --shape 161,33,95 --repeats 10
         --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+    foreach(plan IN ITEMS pass_middle2 pass_middle4 split_coeff2 split_coeff4)
+        add_test(NAME gpu-${plan} COMMAND gemm bench --algorithm ${plan}
+            --shape 1,1,1 --shape 17,35,19 --repeats 10
+            --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+        set_tests_properties(gpu-${plan} PROPERTIES LABELS gpu SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 45)
+    endforeach()
     add_test(NAME gpu-autoresearch COMMAND gemm tune --adaptive --shape 64,64,64
         --max-candidates 12 --budget-seconds 25 --repeats 10 --validation-seed 6381
         --save-plan "${CMAKE_CURRENT_BINARY_DIR}/ctest-adaptive.plan"

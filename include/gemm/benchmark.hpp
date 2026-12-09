@@ -20,7 +20,7 @@ struct Settings {
     bool explore_register_tiles = false;
     bool explore_advanced_tiles = false;
     bool shared_allocations = false;
-    std::optional<Pattern> stress_zeros;
+    std::optional<Pattern> diagnostic;
 };
 
 enum class Measurement { preliminary, ranking, final, interleaved_screen };

@@ -55,3 +55,7 @@ The follow-up measures seven additional one-level variants and checks structural
 ## Milestone 6
 
 The pilot combines an adaptive C++ search with feedback-driven Codex proposals. The log includes candidate ancestry, tuning and validation records, saved plans, and matched GPU measurements. [Pilot report](milestone-6/README.md)
+
+## Algorithmic polynomial packing
+
+The finite Pass-derived plans compare two- and four-point coefficient evaluation with direct reduction splits and tuned GEMM. [Polynomial packing report](algo/polynomial-packing/README.md)

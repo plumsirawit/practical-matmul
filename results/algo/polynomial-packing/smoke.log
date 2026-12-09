@@ -1,0 +1,3 @@
+validation 35,65,37 pass_middle4 16x16 unroll=4 median=20.001 us
+saved build/packing-smoke.plan
+validation 35,65,37 pass_middle4 16x16 unroll=4 median=19.699 us

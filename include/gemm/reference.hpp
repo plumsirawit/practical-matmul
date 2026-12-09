@@ -29,7 +29,8 @@ private:
 };
 
 enum class Pattern { exact, dense, zeros, identity, cancellation,
-                     structural_zeros, structural_zeros_12, structural_zeros_21, structural_zeros_22 };
+                     structural_zeros, structural_zeros_12, structural_zeros_21, structural_zeros_22,
+                     coefficient_imbalance };
 inline constexpr std::array validation_patterns{Pattern::exact, Pattern::dense, Pattern::zeros,
     Pattern::identity, Pattern::cancellation, Pattern::dense};
 enum class Stage : uint64_t { tuning, validation, performance, ordering };

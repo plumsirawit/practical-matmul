@@ -1,0 +1,24 @@
+
+Round 1
+4096,4096,4096 level-zero-naive pass 411038 us
+4096,4096,4096 level-zero-selected pass 46838.1 us
+4096,4096,4096 level-zero-previous pass 76214.1 us
+4096,4096,4096 level-zero-reference-2 pass 105381 us
+4096,4096,4096 level-zero-reference-3 pass 80735.4 us
+4096,4096,4096 level-zero-reference-4 pass 69403.5 us
+4096,4096,4096 level-zero-reference-5 pass 321212 us
+4096,4096,4096 level-zero-reference-6 pass 85140.1 us
+4096,4096,4096 onemkl pass 44541.1 us
+4096,4096,4096 onednn pass 44119.4 us
+
+Round 2
+4096,4096,4096 level-zero-naive pass 403882 us
+4096,4096,4096 level-zero-selected pass 51939.5 us
+4096,4096,4096 level-zero-previous pass 75108.3 us
+4096,4096,4096 level-zero-reference-2 pass 100108 us
+4096,4096,4096 level-zero-reference-3 pass 87327.6 us
+4096,4096,4096 level-zero-reference-4 pass 72806.5 us
+4096,4096,4096 level-zero-reference-5 pass 73694.4 us
+4096,4096,4096 level-zero-reference-6 pass 74662.9 us
+4096,4096,4096 onemkl pass 49807.5 us
+4096,4096,4096 onednn pass 49873.9 us

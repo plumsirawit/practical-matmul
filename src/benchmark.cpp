@@ -61,8 +61,8 @@ std::string settings_json(const Settings& settings) {
         {"timestamps", json::boolean(settings.timestamps)},
         {"explore_register_tiles", json::boolean(settings.explore_register_tiles)},
         {"explore_advanced_tiles", json::boolean(settings.explore_advanced_tiles)},
-        {"stress_zeros", json::boolean(settings.stress_zeros.has_value())},
-        {"stress_pattern", settings.stress_zeros ? quote(name(*settings.stress_zeros)) : "null"}});
+        {"stress_zeros", json::boolean(settings.diagnostic && *settings.diagnostic != Pattern::coefficient_imbalance)},
+        {"stress_pattern", settings.diagnostic ? quote(name(*settings.diagnostic)) : "null"}});
 }
 
 void check_deadline(Deadline deadline) {
@@ -202,8 +202,8 @@ void Experiment::validate_final(std::span<Trial*> trials) const {
         const auto test = reference(shape, validation_patterns[i], case_seed(seed, Stage::validation, i));
         for (auto trial : trials) validate(*trial, test);
     }
-    if (settings_.stress_zeros && std::ranges::any_of(trials, [](auto trial) { return trial->passed(); })) {
-        const auto test = reference(shape, *settings_.stress_zeros,
+    if (settings_.diagnostic && std::ranges::any_of(trials, [](auto trial) { return trial->passed(); })) {
+        const auto test = reference(shape, *settings_.diagnostic,
                                     case_seed(seed, Stage::validation, validation_patterns.size()));
         for (auto trial : trials) validate(*trial, test);
     }

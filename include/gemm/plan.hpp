@@ -12,7 +12,7 @@ enum class RegisterKernel : uint32_t { none, blocked, subgroup, block_io, block_
 enum class OperandSchedule : uint32_t { serial, prefetch, prefetch_two, pipeline };
 enum class PlanKind : uint32_t { classical, strassen, strassen_batched, strassen_grouped, winograd,
                                  strassen_fused, strassen_local, strassen_vector, strassen_hybrid,
-                                 strassen_local_packed };
+                                 strassen_local_packed, pass_middle2, pass_middle4, split_coeff2, split_coeff4 };
 std::string_view name(OperandSchedule schedule);
 std::optional<PlanKind> algebraic_plan(std::string_view name);
 OperandSchedule parse_schedule(std::string_view value);
@@ -33,6 +33,7 @@ struct Candidate {
     size_t slm() const;
     size_t scratch_bytes(Shape shape) const;
     size_t products_per_batch() const;
+    uint32_t coefficient_points() const;
     Shape subproblem(Shape shape) const;
     Candidate leaf() const;
     bool decomposed() const { return kind != PlanKind::classical; }
@@ -115,6 +116,11 @@ private:
     void add_strassen(const Compiler& compiler, Shape full, Shape half, Candidate candidate, Deadline deadline,
                       BuildMetrics& metrics, const std::string& entry, ze_group_count_t groups,
                       Kernel first_product);
+    void add_coefficient_plan(const Compiler& compiler, Shape full, Shape leaf, Candidate candidate, Deadline deadline,
+                              BuildMetrics& metrics, const std::string& entry, ze_group_count_t groups,
+                              Kernel first_product);
+    void load_transforms(const Compiler& compiler, std::string_view source, std::string_view specialization,
+                         std::string_view flags, Candidate candidate, Deadline deadline, BuildMetrics& metrics);
 
     const Runtime& runtime_;
     const Workspace& workspace_;

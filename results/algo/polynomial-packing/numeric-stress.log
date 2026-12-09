@@ -1,0 +1,40 @@
+
+results/milestone-4/square.plan
+validation 512,512,512 block_advanced 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=128 median=207.105 us
+PASS
+
+results/algo/polynomial-packing/pass_middle2-512.plan
+validation 512,512,512 pass_middle2 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=0 failed: incorrect coefficient_imbalance output at flat index 0
+Benchmark exit code 1
+
+results/algo/polynomial-packing/split_coeff2-512.plan
+validation 512,512,512 split_coeff2 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=0 median=360.649 us
+PASS
+
+results/algo/polynomial-packing/pass_middle4-512.plan
+validation 512,512,512 pass_middle4 16x4 unroll=16 k=16 per-item=8x4 prefetch grf=0 failed: incorrect coefficient_imbalance output at flat index 0
+Benchmark exit code 1
+
+results/algo/polynomial-packing/split_coeff4-512.plan
+validation 512,512,512 split_coeff4 16x4 unroll=16 k=16 per-item=8x4 prefetch grf=0 median=404.246 us
+PASS
+
+results/milestone-6/pilot/agent-large.plan
+validation 1024,1024,1024 block_advanced 16x2 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=1118.7 us
+PASS
+
+results/algo/polynomial-packing/pass_middle2-1024.plan
+validation 1024,1024,1024 pass_middle2 16x4 unroll=32 k=32 per-item=16x1 serial grf=0 failed: incorrect coefficient_imbalance output at flat index 0
+Benchmark exit code 1
+
+results/algo/polynomial-packing/split_coeff2-1024.plan
+validation 1024,1024,1024 split_coeff2 16x4 unroll=32 k=32 per-item=16x1 serial grf=0 median=1347.44 us
+PASS
+
+results/algo/polynomial-packing/pass_middle4-1024.plan
+validation 1024,1024,1024 pass_middle4 16x4 unroll=32 k=32 per-item=16x1 serial grf=0 failed: incorrect coefficient_imbalance output at flat index 0
+Benchmark exit code 1
+
+results/algo/polynomial-packing/split_coeff4-1024.plan
+validation 1024,1024,1024 split_coeff4 16x4 unroll=32 k=32 per-item=16x1 serial grf=0 median=1448.07 us
+PASS

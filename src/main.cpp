@@ -191,7 +191,8 @@ int main(int argc, char** argv) {
         for (int i = 2; i < argc; ++i) {
             const std::string_view option = argv[i];
             if (option == "--help") { help = true; continue; }
-            if (option == "--stress-zeros") { settings.stress_zeros = Pattern::structural_zeros; continue; }
+            if (option == "--stress-zeros") { settings.diagnostic = Pattern::structural_zeros; continue; }
+            if (option == "--stress-packing") { settings.diagnostic = Pattern::coefficient_imbalance; continue; }
             if (option == "--advanced-tiles") { settings.explore_advanced_tiles = true; continue; }
             if (option == "--adaptive") { research.adaptive = true; continue; }
             if (option == "--explore-register-tiles") { settings.explore_register_tiles = true; continue; }
@@ -218,10 +219,10 @@ int main(int argc, char** argv) {
             else if (option == "--tile") tile = static_cast<uint32_t>(integer(value, 32));
             else if (option == "--geometry") geometry = Shape::parse(value);
             else if (option == "--stress-quadrant") {
-                if (value == "11") settings.stress_zeros = Pattern::structural_zeros;
-                else if (value == "12") settings.stress_zeros = Pattern::structural_zeros_12;
-                else if (value == "21") settings.stress_zeros = Pattern::structural_zeros_21;
-                else if (value == "22") settings.stress_zeros = Pattern::structural_zeros_22;
+                if (value == "11") settings.diagnostic = Pattern::structural_zeros;
+                else if (value == "12") settings.diagnostic = Pattern::structural_zeros_12;
+                else if (value == "21") settings.diagnostic = Pattern::structural_zeros_21;
+                else if (value == "22") settings.diagnostic = Pattern::structural_zeros_22;
                 else throw std::invalid_argument("stress quadrant must be 11, 12, 21, or 22");
             }
             else if (option == "--schedule") schedule = parse_schedule(value);
@@ -257,7 +258,8 @@ int main(int argc, char** argv) {
                 "       [--adaptive] [--recipe-file PATH] [--incumbent PATH] [--feedback PATH] [--validation-seed UINT64]\n"
                 "       Algebraic plans: strassen|strassen_batched|strassen_grouped|strassen_vector|winograd\n"
                 "                        strassen_fused|strassen_local|strassen_hybrid|strassen_local_packed\n"
-                "       [--leaf-plan PATH] [--save-plan PATH] [--stress-quadrant 11|12|21|22]\n"
+                "                        pass_middle2|pass_middle4|split_coeff2|split_coeff4\n"
+                "       [--leaf-plan PATH] [--save-plan PATH] [--stress-quadrant 11|12|21|22 | --stress-packing]\n"
                 "       --seed UINT64 --warmups N --repeats N --results PATH --no-timestamps\n"
                 "       --gpu-limit-mib N --host-limit-mib N --scratch-limit-bytes N --memory device|shared\n";
             return 0;
@@ -305,7 +307,7 @@ int main(int argc, char** argv) {
                     if (!leaf_plan.empty()) {
                         leaf = SavedPlan::load(leaf_plan);
                         if (leaf->candidate.decomposed())
-                            throw std::invalid_argument("one-level Strassen requires a classical leaf");
+                            throw std::invalid_argument("an algebraic plan requires a classical leaf");
                         candidate = leaf->candidate;
                         if (target.empty()) target = leaf->target;
                     } else {
@@ -332,17 +334,17 @@ int main(int argc, char** argv) {
                 (algorithm != "block_advanced" && !candidate.combined_products())))
                 throw std::invalid_argument("--geometry applies to a new block_advanced or combined-product plan");
             if (!leaf_plan.empty() && !leaf)
-                throw std::invalid_argument("--leaf-plan requires an explicit Strassen benchmark");
+                throw std::invalid_argument("--leaf-plan requires an explicit algebraic benchmark");
             if (candidate.decomposed()) {
                 if (!scratch_limit_given) settings.scratch_limit = 256 * 1024 * 1024;
                 for (auto shape : shapes) {
                     const auto half = candidate.subproblem(shape);
                     if (leaf && leaf->shape != half)
-                        throw std::invalid_argument("saved leaf shape must match the half-order subproblem");
+                        throw std::invalid_argument("saved leaf shape must match the algebraic subproblem");
                 }
             }
             if (!save_plan.empty() && (shapes.size() != 1 || (!searching && !candidate.decomposed())))
-                throw std::invalid_argument("--save-plan requires one shape and tuning or a Strassen benchmark");
+                throw std::invalid_argument("--save-plan requires one shape and tuning or an algebraic benchmark");
             const auto aliases = [](const fs::path& a, const fs::path& b) {
                 if (a.empty() || b.empty()) return false;
                 std::error_code ignored;

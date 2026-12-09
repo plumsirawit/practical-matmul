@@ -1,5 +1,6 @@
 #include "gemm/plan.hpp"
 #include "gemm/algebra.hpp"
+#include "gemm/polynomial.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -16,7 +17,11 @@ constexpr std::array algorithms{
     std::pair{PlanKind::strassen_local, std::string_view("strassen_local")},
     std::pair{PlanKind::strassen_vector, std::string_view("strassen_vector")},
     std::pair{PlanKind::strassen_hybrid, std::string_view("strassen_hybrid")},
-    std::pair{PlanKind::strassen_local_packed, std::string_view("strassen_local_packed")}
+    std::pair{PlanKind::strassen_local_packed, std::string_view("strassen_local_packed")},
+    std::pair{PlanKind::pass_middle2, std::string_view("pass_middle2")},
+    std::pair{PlanKind::pass_middle4, std::string_view("pass_middle4")},
+    std::pair{PlanKind::split_coeff2, std::string_view("split_coeff2")},
+    std::pair{PlanKind::split_coeff4, std::string_view("split_coeff4")}
 };
 
 size_t block_stride(uint32_t rows, uint32_t columns) {
@@ -115,6 +120,14 @@ std::string Candidate::json() const {
 Shape Candidate::subproblem(Shape shape) const {
     if (!decomposed()) return shape;
     if (!shape.n || !shape.m || !shape.p) throw std::invalid_argument("matrix dimensions must be positive");
+    if (const auto points = coefficient_points()) {
+        const auto k = ceil_div(shape.m, points);
+        // For the exact small-integer test, a signed sum has magnitude <= 2*points.
+        const uint64_t worst = uint64_t{4} * points * points * points * k;
+        if (worst > (uint64_t{1} << 24))
+            throw std::invalid_argument("reduction is too long for the exact FP32 coefficient reference");
+        return {shape.n, k, shape.p};
+    }
     if (kind != PlanKind::winograd) {
         if (combined_products()) {
             if (shape.n % 2 || shape.m % 8 || shape.p % 8)
@@ -131,6 +144,12 @@ Shape Candidate::subproblem(Shape shape) const {
     return half;
 }
 
+uint32_t Candidate::coefficient_points() const {
+    if (kind == PlanKind::pass_middle2 || kind == PlanKind::split_coeff2) return 2;
+    if (kind == PlanKind::pass_middle4 || kind == PlanKind::split_coeff4) return 4;
+    return 0;
+}
+
 Candidate Candidate::leaf() const {
     auto result = *this;
     result.kind = PlanKind::classical;
@@ -141,6 +160,10 @@ size_t Candidate::products_per_batch() const {
     switch (kind) {
     case PlanKind::classical: return 0;
     case PlanKind::strassen_batched: return 4;
+    case PlanKind::pass_middle2:
+    case PlanKind::pass_middle4:
+    case PlanKind::split_coeff2:
+    case PlanKind::split_coeff4: return coefficient_points();
     case PlanKind::strassen:
     case PlanKind::strassen_grouped:
     case PlanKind::winograd:
@@ -156,6 +179,8 @@ size_t Candidate::products_per_batch() const {
 size_t Candidate::scratch_bytes(Shape shape) const {
     if (!decomposed()) return 0;
     const BlockStrides stride(subproblem(shape));
+    if (const auto points = coefficient_points())
+        return multiply(multiply(add(add(stride.a, stride.b), stride.c), points), sizeof(float));
     const size_t packed = hybrid_input() ? 5 : fused_input() ? 0 : products_per_batch();
     const auto operands = multiply(add(stride.a, stride.b), packed);
     return multiply(add(operands, local_output() ? 0 : multiply(stride.c, 7)), sizeof(float));
@@ -307,12 +332,13 @@ ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace& workspace,
     const Candidate plan_candidate = candidate;
     const Shape full = shape;
     const bool local = candidate.local_output();
-    relaxed_ = candidate.kind == PlanKind::strassen_grouped || candidate.kind == PlanKind::strassen_vector ||
+    relaxed_ = candidate.coefficient_points() || candidate.kind == PlanKind::strassen_grouped ||
+               candidate.kind == PlanKind::strassen_vector ||
                candidate.kind == PlanKind::winograd;
     if (plan_candidate.decomposed()) {
         metrics.scratch_bytes = candidate.scratch_bytes(shape);
         if (metrics.scratch_bytes > scratch_limit || metrics.scratch_bytes > runtime.device().properties.maxMemAllocSize)
-            throw std::invalid_argument("Strassen scratch requires " + std::to_string(metrics.scratch_bytes) +
+            throw std::invalid_argument("algebraic plan scratch requires " + std::to_string(metrics.scratch_bytes) +
                                         " bytes, exceeding the plan memory budget");
         shape = candidate.subproblem(shape);
         if (candidate.slm() > runtime.device().compute.maxSharedLocalMemory)
@@ -430,7 +456,9 @@ ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace& workspace,
         throw std::runtime_error("candidate workgroup does not meet the required subgroup count");
     check(zeKernelSetGroupSize(kernel.get(), candidate.group_x, launch_y, 1), "zeKernelSetGroupSize(GEMM)");
     metrics.setup_ns = elapsed_ns(setup_start);
-    if (plan_candidate.decomposed()) {
+    if (plan_candidate.coefficient_points()) {
+        add_coefficient_plan(compiler, full, shape, plan_candidate, deadline, metrics, entry, groups, std::move(kernel));
+    } else if (plan_candidate.decomposed()) {
         add_strassen(compiler, full, shape, plan_candidate, deadline, metrics, entry, groups, std::move(kernel));
     } else {
         workspace.set_arguments(kernel);
@@ -448,6 +476,75 @@ ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace& workspace,
     close(dispatch_);
     metrics.dispatch_count = dispatches_.size();
     metrics.setup_ns += elapsed_ns(list_start);
+}
+
+void ExecutionPlan::load_transforms(const Compiler& compiler, std::string_view source, std::string_view specialization,
+                                    std::string_view flags, Candidate candidate, Deadline deadline, BuildMetrics& metrics) {
+    compiler.build(source, specialization, flags, deadline, metrics.transforms);
+    const auto started = Clock::now();
+    try {
+        transform_module_ = runtime_.module(metrics.transforms.binary, metrics.transforms_module_log);
+    } catch (...) {
+        metrics.transforms_module_ns = elapsed_ns(started);
+        throw;
+    }
+    metrics.transforms_module_ns = elapsed_ns(started);
+    metrics.transforms.binary.clear();
+    metrics.plan_key = fingerprint(candidate.json() + ":" + metrics.build.key + ":" + metrics.transforms.key);
+}
+
+void ExecutionPlan::add_coefficient_plan(const Compiler& compiler, Shape full, Shape leaf, Candidate candidate,
+                                         Deadline deadline, BuildMetrics& metrics, const std::string& entry,
+                                         ze_group_count_t product_groups, Kernel first_product) {
+    const BlockStrides stride(leaf);
+    const auto points = candidate.coefficient_points();
+    const bool evaluate = candidate.kind == PlanKind::pass_middle2 || candidate.kind == PlanKind::pass_middle4;
+    const auto define = [](std::string_view key, auto value) {
+        return " -D" + std::string(key) + "=" + std::to_string(value) + "UL";
+    };
+    const auto source = read_file(fs::path(GEMM_SOURCE_DIR) / "kernels/polynomial_middle.cl");
+    const auto flags = define("FULL_N", full.n) + define("FULL_M", full.m) + define("FULL_P", full.p) +
+                       define("LEAF_M", leaf.m) + define("POINTS", points) + define("EVALUATE", evaluate) +
+                       define("STRIDE_A", stride.a) + define("STRIDE_B", stride.b) + define("STRIDE_C", stride.c);
+    load_transforms(compiler, source, full.text() + ":" + std::string(candidate.algorithm()), flags,
+                    candidate, deadline, metrics);
+
+    const auto started = Clock::now();
+    const Sizes sizes(leaf);
+    const auto& limits = runtime_.device().compute;
+    const uint32_t group = std::min({128U, limits.maxGroupSizeX, limits.maxTotalGroupSize});
+    if (!group) throw std::runtime_error("device cannot dispatch coefficient transforms");
+    const auto groups = [&](size_t elements) {
+        const auto count = elements / group + (elements % group != 0);
+        if (count > limits.maxGroupCountX) throw std::runtime_error("coefficient transform exceeds dispatch limits");
+        return ze_group_count_t{static_cast<uint32_t>(count), 1, 1};
+    };
+    scratch_.emplace(runtime_.context(), runtime_.device(), metrics.scratch_bytes, AllocationKind::device);
+    auto* a = static_cast<float*>(scratch_->data());
+    auto* b = a + points * stride.a;
+    auto* products = b + points * stride.b;
+    auto pack = create_kernel(transform_module_, "pack_middle");
+    check(zeKernelSetGroupSize(pack.get(), group, 1, 1), "zeKernelSetGroupSize(coefficient packing)");
+    argument(pack, 0, workspace_.device_a());
+    argument(pack, 1, workspace_.device_b());
+    argument(pack, 2, a);
+    dispatches_.push_back({std::move(pack), groups(std::max(sizes.a, sizes.b)), Phase::transform});
+
+    for (uint32_t point = 0; point < points; ++point) {
+        auto kernel = point == 0 ? std::move(first_product) : create_kernel(module_, entry.c_str());
+        check(zeKernelSetGroupSize(kernel.get(), candidate.group_x, candidate.group_y, 1),
+              "zeKernelSetGroupSize(coefficient product)");
+        argument(kernel, 0, a + point * stride.a);
+        argument(kernel, 1, b + point * stride.b);
+        argument(kernel, 2, products + point * stride.c);
+        dispatches_.push_back({std::move(kernel), product_groups, Phase::product, point + 1 == points});
+    }
+    auto project = create_kernel(transform_module_, "project_middle");
+    check(zeKernelSetGroupSize(project.get(), group, 1, 1), "zeKernelSetGroupSize(coefficient projection)");
+    argument(project, 0, products);
+    argument(project, 1, workspace_.device_c());
+    dispatches_.push_back({std::move(project), groups(sizes.c), Phase::recombine});
+    metrics.setup_ns += elapsed_ns(started);
 }
 
 void ExecutionPlan::add_strassen(const Compiler& compiler, Shape full, Shape half, Candidate candidate,
@@ -500,17 +597,8 @@ void ExecutionPlan::add_strassen(const Compiler& compiler, Shape full, Shape hal
         define("HALF_ORDER", half.n);
         define("BATCH_PRODUCTS", batch);
     }
-    compiler.build(source, half.text() + ":" + std::string(candidate.algorithm()), flags, deadline, metrics.transforms);
-    const auto module_started = Clock::now();
-    try {
-        transform_module_ = runtime_.module(metrics.transforms.binary, metrics.transforms_module_log);
-    } catch (...) {
-        metrics.transforms_module_ns = elapsed_ns(module_started);
-        throw;
-    }
-    metrics.transforms_module_ns = elapsed_ns(module_started);
-    metrics.transforms.binary.clear();
-    metrics.plan_key = fingerprint(candidate.json() + ":" + metrics.build.key + ":" + metrics.transforms.key);
+    load_transforms(compiler, source, half.text() + ":" + std::string(candidate.algorithm()), flags,
+                    candidate, deadline, metrics);
 
     const auto setup_started = Clock::now();
     scratch_.emplace(runtime_.context(), runtime_.device(), metrics.scratch_bytes, AllocationKind::device);

@@ -1,0 +1,7 @@
+candidate_build 4096,256,4096 block_advanced 16x8 unroll=16 k=16 per-item=16x1 pipeline grf=0
+candidate_build 4096,256,4096 block_advanced 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0
+candidate_build 4096,256,4096 block_advanced 16x4 unroll=16 k=16 per-item=8x4 prefetch grf=0
+candidate_build 4096,256,4096 pass_middle2 16x4 unroll=32 k=32 per-item=16x1 prefetch grf=0
+candidate_build 4096,256,4096 pass_middle2 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0
+candidate_build 4096,256,4096 split_coeff2 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0
+candidate_build 4096,256,4096 pass_middle4 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0

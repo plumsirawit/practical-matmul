@@ -74,6 +74,10 @@ The opt-in `tune --explore-register-tiles` grid adds register tiles and Intel su
 
 The follow-up benchmarks grouped scheduling, vectorized transforms, the Winograd schedule with odd and rectangular tails, and block I/O kernels that fuse input formation or output recombination. [Advanced one-level experiments](results/milestone-5/advanced/README.md)
 
+## Algorithmic research on polynomial packing
+
+`bench --algorithm pass_middle2` and `pass_middle4` lower a finite selected-coefficient construction from Pass to ordinary FP32 GEMM leaves. The matched `split_coeff2` and `split_coeff4` plans use the same leaves with direct reduction slices. [Derivation, finite size accounting, and GPU results](results/algo/polynomial-packing/README.md)
+
 ## Milestone 6 autoresearch pilot
 
 `tune --adaptive` searches trusted classical configurations using measured feedback. A follow-up can submit a bounded `--recipe-file`, and `--feedback` exports tuning observations for the proposer. The evaluator checks finalists against independent FP32 references before saving replayable plans. [Pilot results, recipe format, and replay](results/milestone-6/README.md)
