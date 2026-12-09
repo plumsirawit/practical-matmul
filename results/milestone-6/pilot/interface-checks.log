@@ -1,0 +1,5 @@
+Testing malformed recipe rejection before GPU selection
+error: recipe line 1: expected block_advanced Y MR NR K SCHEDULE GRF ROW_GROUP
+Testing output alias rejection before GPU selection
+error: research inputs and benchmark outputs must use distinct paths
+Confirmed recipe is unchanged

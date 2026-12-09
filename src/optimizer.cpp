@@ -16,6 +16,7 @@ constexpr std::string_view plan_v1 = "GEMM_PLAN_1";
 constexpr std::string_view plan_v2 = "GEMM_PLAN_2";
 constexpr std::string_view plan_v3 = "GEMM_PLAN_3";
 constexpr std::string_view plan_v4 = "GEMM_PLAN_4";
+constexpr std::string_view plan_v5 = "GEMM_PLAN_5";
 
 void reject(Experiment& experiment, Trial& trial, std::string_view stage,
             Deadline start, std::string_view error) {
@@ -95,15 +96,15 @@ SavedPlan SavedPlan::load(const fs::path& path) {
     auto& c = plan.candidate;
     if (!(input >> version >> shape >> c.group_x >> c.group_y >> c.tile >> c.unroll))
         throw invalid();
-    if (version == plan_v2 || version == plan_v3 || version == plan_v4) {
+    if (version == plan_v2 || version == plan_v3 || version == plan_v4 || version == plan_v5) {
         uint32_t kernel = 0;
         if (!(input >> kernel >> c.rows_per_item >> c.cols_per_item))
             throw invalid();
         c.registers = static_cast<RegisterKernel>(kernel);
-        if (version == plan_v3 || version == plan_v4) {
+        if (version == plan_v3 || version == plan_v4 || version == plan_v5) {
             uint32_t schedule = 0;
             if (!(input >> schedule >> c.grf) ||
-                (version == plan_v3 && c.registers != RegisterKernel::block_advanced))
+                (version != plan_v4 && c.registers != RegisterKernel::block_advanced))
                 throw invalid();
             c.schedule = static_cast<OperandSchedule>(schedule);
         } else if (c.registers == RegisterKernel::block_advanced) {
@@ -117,6 +118,7 @@ SavedPlan SavedPlan::load(const fs::path& path) {
         if (!(input >> kind) || kind == 0) throw invalid();
         c.kind = static_cast<PlanKind>(kind);
     }
+    if (version == plan_v5 && (!(input >> c.row_group) || !c.row_group)) throw invalid();
     if (!(input >> std::quoted(plan.device_identity) >> std::quoted(plan.compiler_version) >>
           std::quoted(plan.target) >> std::quoted(plan.cache_key)) || !(input >> std::ws).eof() ||
         plan.device_identity.empty() || plan.compiler_version.empty() || plan.target.empty() || plan.cache_key.empty())
@@ -138,13 +140,15 @@ void SavedPlan::save(const fs::path& path) const {
         const auto& c = candidate;
         const bool register_tile = c.registers != RegisterKernel::none;
         const bool advanced = c.registers == RegisterKernel::block_advanced;
-        out << (c.decomposed() ? plan_v4 : advanced ? plan_v3 : register_tile ? plan_v2 : plan_v1) << '\n' << shape.text() << '\n'
+        out << (c.row_group ? plan_v5 : c.decomposed() ? plan_v4 : advanced ? plan_v3 :
+                register_tile ? plan_v2 : plan_v1) << '\n' << shape.text() << '\n'
             << c.group_x << ' ' << c.group_y << ' ' << c.tile << ' ' << c.unroll;
         if (register_tile || c.decomposed())
             out << ' ' << static_cast<uint32_t>(c.registers) << ' ' << c.rows_per_item << ' ' << c.cols_per_item;
         if (advanced || c.decomposed())
             out << ' ' << static_cast<uint32_t>(c.schedule) << ' ' << c.grf;
         if (c.decomposed()) out << ' ' << static_cast<uint32_t>(c.kind);
+        if (c.row_group) out << ' ' << c.row_group;
         out << '\n'
             << std::quoted(device_identity) << '\n' << std::quoted(compiler_version) << '\n'
             << std::quoted(target) << '\n' << std::quoted(cache_key) << '\n';
@@ -157,35 +161,54 @@ void SavedPlan::save(const fs::path& path) const {
     }
 }
 
-Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const {
+Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to, const ResearchOptions& research) const {
     const auto start = Clock::now();
     const auto deadline = start + std::chrono::seconds(settings_.budget_seconds);
-    const auto candidates = grid(experiment.shape, settings_);
+    const auto candidates = research.active() ? std::vector<Candidate>{} : grid(experiment.shape, settings_);
+    AdaptiveSearch search(experiment.shape, settings_.seed, research.adaptive,
+                          research.incumbent ? std::optional{research.incumbent->candidate} : std::nullopt,
+                          research.recipes);
     std::vector<Trial> trials;
-    trials.reserve(candidates.size());
+    trials.reserve(settings_.max_candidates);
     std::vector<Trial*> screened;
     std::vector<Trial*> finalists;
     Trial* baseline = nullptr;
+    Trial* incumbent = nullptr;
     bool budget_expired = false;
     std::vector<double> preliminary_medians;
 
     try {
         const auto exact = reference(experiment.shape, Pattern::exact, case_seed(settings_.seed, Stage::tuning, 0), deadline);
         const auto dense = reference(experiment.shape, Pattern::dense, case_seed(settings_.seed, Stage::tuning, 1), deadline);
-        for (size_t i = 0; i < std::min(candidates.size(), settings_.max_candidates); ++i) {
+        for (size_t i = 0; i < settings_.max_candidates; ++i) {
             if (Clock::now() >= deadline) throw BudgetExpired();
-            Trial& trial = trials.emplace_back(candidates[i]);
+            const auto proposal = research.active() ? search.next() :
+                i < candidates.size() ? std::optional{Proposal{candidates[i], "grid", {}}} : std::nullopt;
+            if (!proposal) break;
+            Trial& trial = trials.emplace_back(proposal->candidate);
+            if (research.active()) trial.proposal = proposal->json();
             try {
                 experiment.build(trial, deadline);
                 if (Clock::now() >= deadline) throw BudgetExpired();
+                if (research.incumbent && trial.candidate == research.incumbent->candidate &&
+                    (!trial.passed() || trial.build.key() != research.incumbent->cache_key))
+                    throw std::runtime_error("incumbent plan failed to reproduce its compiled cache key");
                 experiment.validate(trial, exact, Stage::tuning);
                 if (Clock::now() >= deadline) throw BudgetExpired();
                 experiment.validate(trial, dense, Stage::tuning);
                 if (trial.passed()) {
                     screened.push_back(&trial);
                     if (!trial.candidate.tile) baseline = &trial;
-                    std::array comparison{&trial};
-                    experiment.measure(comparison, Measurement::preliminary, deadline);
+                    const auto control = research.active() ? (incumbent ? incumbent : baseline) : nullptr;
+                    experiment.screen(trial, control != &trial ? control : nullptr, deadline);
+                    if (research.incumbent && trial.candidate == research.incumbent->candidate) {
+                        incumbent = &trial;
+                        search.observe(trial.candidate, 1.0);
+                    } else if (!trial.screen_control.empty()) {
+                        search.observe(trial.candidate, median(trial.resident) / median(trial.screen_control));
+                    } else if (research.active()) {
+                        search.observe(trial.candidate, median(trial.resident));
+                    }
                 }
             } catch (const BudgetExpired& error) {
                 if (std::ranges::find(screened, &trial) == screened.end())
@@ -200,7 +223,7 @@ Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const 
             }
             experiment.log(trial, "tuning_preliminary", elapsed_ns(start));
         }
-        if ((settings_.explore_register_tiles || settings_.explore_advanced_tiles) && !screened.empty()) {
+        if ((settings_.explore_register_tiles || settings_.explore_advanced_tiles || research.active()) && !screened.empty()) {
             // Compiling many variants can bias short consecutive samples as GPU clocks change.
             std::vector<std::vector<double>> preliminary;
             preliminary.reserve(screened.size());
@@ -222,6 +245,8 @@ Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const 
         std::ranges::stable_sort(screened, faster);
         for (auto trial : screened)
             if (trial->candidate.tile && finalists.size() < 3) finalists.push_back(trial);
+        if (incumbent && incumbent != baseline && std::ranges::find(finalists, incumbent) == finalists.end())
+            finalists.push_back(incumbent);
         if (baseline) finalists.push_back(baseline);
         preliminary_medians.reserve(finalists.size());
         for (auto trial : finalists) {
@@ -249,6 +274,7 @@ Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const 
             std::ranges::stable_sort(finalists, faster);
             if (finalists.size() > 3) finalists.resize(3);
             if (baseline && std::ranges::find(finalists, baseline) == finalists.end()) finalists.push_back(baseline);
+            if (incumbent && std::ranges::find(finalists, incumbent) == finalists.end()) finalists.push_back(incumbent);
             if (finalists.empty() && !screened.empty()) finalists.push_back(screened.front());
         }
     }
@@ -285,6 +311,7 @@ Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const 
         return trial->candidate.tile && trial->passed();
     });
     const auto baseline_ns = baseline && baseline->passed() ? median(baseline->resident) : INFINITY;
+    const auto incumbent_ns = incumbent && incumbent->passed() ? median(incumbent->resident) : INFINITY;
     const auto validation_speedup = baseline_ns / median(winner.resident);
     const SavedPlan saved{experiment.shape, winner.candidate, device_.identity(), compiler_.version(),
                          compiler_.target(), std::string(winner.build.key())};
@@ -296,6 +323,7 @@ Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const 
         {"budget_expired", json::boolean(budget_expired)}, {"attempted_candidates", std::to_string(trials.size())},
         {"finalists", std::to_string(finalists.size())}, {"saved_plan", json::quote(save_to.string())},
         {"baseline_validation_median_ns", json::number(baseline_ns)},
+        {"incumbent_validation_median_ns", json::number(incumbent_ns)},
         {"validation_speedup_vs_naive", json::number(validation_speedup)}}));
     std::cout << "saved " << save_to.string();
     if (fallback) std::cout << " (verified naive fallback)";

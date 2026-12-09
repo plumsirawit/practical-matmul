@@ -73,3 +73,7 @@ The opt-in `tune --explore-register-tiles` grid adds register tiles and Intel su
 `bench --algorithm strassen` runs seven classical half-order GEMMs and all input transforms and output recombination in one raw Level Zero submission. `strassen_batched` reuses operand workspace in two sequential batches. Both are opt-in for positive even squares and accept an existing classical half-order `--leaf-plan`. [Benchmarks, numerical limits, and replay commands](results/milestone-5/README.md)
 
 The follow-up benchmarks grouped scheduling, vectorized transforms, the Winograd schedule with odd and rectangular tails, and block I/O kernels that fuse input formation or output recombination. [Advanced one-level experiments](results/milestone-5/advanced/README.md)
+
+## Milestone 6 autoresearch pilot
+
+`tune --adaptive` searches trusted classical configurations using measured feedback. A follow-up can submit a bounded `--recipe-file`, and `--feedback` exports tuning observations for the proposer. The evaluator checks finalists against independent FP32 references before saving replayable plans. [Pilot results, recipe format, and replay](results/milestone-6/README.md)

@@ -26,6 +26,7 @@ struct Candidate {
     OperandSchedule schedule = OperandSchedule::serial;
     uint32_t grf = 0;
     PlanKind kind = PlanKind::classical;
+    uint32_t row_group = 0;
     bool operator==(const Candidate&) const = default;
     std::string_view algorithm() const;
     std::string json() const;
@@ -50,7 +51,7 @@ struct Candidate {
                                    uint32_t tile, uint32_t rows, uint32_t columns, uint32_t unroll);
     static Candidate split_k(uint32_t partitions, uint32_t columns);
     static Candidate advanced_tile(uint32_t group_y, uint32_t tile, uint32_t rows, uint32_t columns,
-                                   OperandSchedule schedule, uint32_t grf = 0);
+                                   OperandSchedule schedule, uint32_t grf = 0, uint32_t row_group = 0);
     static Candidate tiled(uint32_t tile, uint32_t unroll);
 };
 

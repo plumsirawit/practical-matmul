@@ -1,0 +1,36 @@
+Round 1
+513,257,519 level-zero-naive pass 702.779 us
+513,257,519 level-zero-selected pass 78.267 us
+513,257,519 level-zero-previous pass 78.5325 us
+513,257,519 level-zero-reference-2 pass 74.2295 us
+513,257,519 onemkl pass 72.5305 us
+513,257,519 onednn pass 71.023 us
+1024,1024,1024 level-zero-naive pass 3234.77 us
+1024,1024,1024 level-zero-selected pass 600.361 us
+1024,1024,1024 level-zero-previous pass 599.176 us
+1024,1024,1024 onemkl pass 608.972 us
+1024,1024,1024 onednn pass 607.535 us
+Round 2
+1024,1024,1024 level-zero-naive pass 3221.48 us
+1024,1024,1024 level-zero-selected pass 590.699 us
+1024,1024,1024 level-zero-previous pass 589.521 us
+1024,1024,1024 onemkl pass 605.097 us
+1024,1024,1024 onednn pass 601.856 us
+513,257,519 level-zero-naive pass 706.575 us
+513,257,519 level-zero-selected pass 78.4235 us
+513,257,519 level-zero-previous pass 78.449 us
+513,257,519 level-zero-reference-2 pass 74.3645 us
+513,257,519 onemkl pass 72.932 us
+513,257,519 onednn pass 70.9565 us
+Round 3
+513,257,519 level-zero-naive pass 709.962 us
+513,257,519 level-zero-selected pass 82.2345 us
+513,257,519 level-zero-previous pass 82.987 us
+513,257,519 level-zero-reference-2 pass 78.172 us
+513,257,519 onemkl pass 76.866 us
+513,257,519 onednn pass 75.0055 us
+1024,1024,1024 level-zero-naive pass 3219.14 us
+1024,1024,1024 level-zero-selected pass 590.604 us
+1024,1024,1024 level-zero-previous pass 587.832 us
+1024,1024,1024 onemkl pass 601.763 us
+1024,1024,1024 onednn pass 601.006 us

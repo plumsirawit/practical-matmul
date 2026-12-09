@@ -1,0 +1,15 @@
+# block_advanced Y MR NR K SCHEDULE GRF ROW_GROUP
+# The 32-K prefetch and 16-K double-buffered kernels are the strongest
+# groups. Compare intermediate workgroup sizes and modest traversal bands.
+block_advanced 2 16 1 32 prefetch 0 0
+block_advanced 3 16 1 32 prefetch 0 0
+block_advanced 4 16 1 32 prefetch 0 0
+block_advanced 5 16 1 32 prefetch 0 0
+block_advanced 6 16 1 32 prefetch 0 0
+block_advanced 7 16 1 32 prefetch 0 0
+block_advanced 2 16 1 32 prefetch_two 0 0
+block_advanced 3 16 1 32 prefetch 0 4
+block_advanced 6 16 1 32 prefetch 0 4
+block_advanced 3 16 1 16 pipeline 0 0
+block_advanced 5 16 1 16 pipeline 0 0
+block_advanced 4 8 2 16 pipeline 128 0

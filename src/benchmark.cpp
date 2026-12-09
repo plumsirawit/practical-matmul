@@ -156,11 +156,14 @@ Experiment::Experiment(const Runtime& runtime, const Compiler& compiler, const S
         const auto reserved = add(sizes_.device_bytes(), host_reservation(shape, sizes_, settings_, searching));
         scratch_limit_ = std::min(scratch_limit_, environment_.available_memory / 2 - reserved);
     }
-    if (!results.empty()) {
-        if (results.has_parent_path()) fs::create_directories(results.parent_path());
-        log_.open(results, std::ios::app);
-        if (!log_) throw std::runtime_error("cannot append to " + results.string());
-    }
+    const auto open_log = [](std::ofstream& output, const fs::path& path) {
+        if (path.empty()) return;
+        if (path.has_parent_path()) fs::create_directories(path.parent_path());
+        output.open(path, std::ios::app);
+        if (!output) throw std::runtime_error("cannot append to " + path.string());
+    };
+    open_log(log_, results);
+    open_log(feedback_, settings_.feedback);
 }
 
 void Experiment::build(Trial& trial, Deadline deadline) const {
@@ -193,14 +196,15 @@ void Experiment::validate(Trial& trial, const TestCase& test, Stage dataset) con
 }
 
 void Experiment::validate_final(std::span<Trial*> trials) const {
+    const auto seed = settings_.validation_seed.value_or(settings_.seed);
     for (size_t i = 0; i < validation_patterns.size(); ++i) {
         if (std::ranges::none_of(trials, [](auto trial) { return trial->passed(); })) break;
-        const auto test = reference(shape, validation_patterns[i], case_seed(settings_.seed, Stage::validation, i));
+        const auto test = reference(shape, validation_patterns[i], case_seed(seed, Stage::validation, i));
         for (auto trial : trials) validate(*trial, test);
     }
     if (settings_.stress_zeros && std::ranges::any_of(trials, [](auto trial) { return trial->passed(); })) {
         const auto test = reference(shape, *settings_.stress_zeros,
-                                    case_seed(settings_.seed, Stage::validation, validation_patterns.size()));
+                                    case_seed(seed, Stage::validation, validation_patterns.size()));
         for (auto trial : trials) validate(*trial, test);
     }
 }
@@ -208,6 +212,7 @@ void Experiment::validate_final(std::span<Trial*> trials) const {
 void Trial::clear_measurements() {
     cases.clear();
     resident.clear();
+    screen_control.clear();
     end_to_end.clear();
     profile_host.clear();
     profile_global.clear();
@@ -228,9 +233,27 @@ void Experiment::prepare_comparison(std::span<Trial*> trials, const TestCase& te
 void Experiment::final_benchmark(std::span<Trial*> trials) const {
     validate_final(trials);
     if (std::ranges::none_of(trials, [](auto trial) { return trial->passed(); })) return;
-    const auto performance = reference(shape, Pattern::dense, case_seed(settings_.seed, Stage::performance, 0));
+    const auto seed = settings_.validation_seed.value_or(settings_.seed);
+    const auto performance = reference(shape, Pattern::dense, case_seed(seed, Stage::performance, 0));
     for (auto trial : trials) validate(*trial, performance, Stage::performance);
     measure(trials, Measurement::final);
+}
+
+void Experiment::screen(Trial& trial, Trial* control, Deadline deadline) const {
+    std::array pair{&trial, control};
+    if (!control) {
+        measure(std::span(pair).first(1), Measurement::preliminary, deadline);
+        return;
+    }
+    auto saved = std::move(control->resident);
+    control->resident.clear();
+    try {
+        measure(pair, Measurement::preliminary, deadline);
+    } catch (...) {
+        trial.screen_control = std::exchange(control->resident, std::move(saved));
+        throw;
+    }
+    trial.screen_control = std::exchange(control->resident, std::move(saved));
 }
 
 void Experiment::measure(std::span<Trial*> trials, Measurement mode, Deadline deadline) const {
@@ -319,6 +342,7 @@ void Experiment::log(const Trial& trial, std::string_view stage, double search_n
     std::vector<std::string> cases;
     for (const auto& result : trial.cases) cases.push_back(result.json());
     const double ns = median(trial.resident);
+    const bool tuning = stage.starts_with("tuning_");
     auto mode = Measurement::final;
     if (stage == "tuning_preliminary") mode = Measurement::preliminary;
     if (stage == "tuning_interleaved") mode = Measurement::interleaved_screen;
@@ -328,7 +352,9 @@ void Experiment::log(const Trial& trial, std::string_view stage, double search_n
         {"build_type", quote(GEMM_BUILD_TYPE)}, {"cxx_version", quote(__VERSION__)},
         {"shape_nmp", shape.json()}, {"dtype", quote("fp32")}, {"layout", quote("contiguous_row_major_ab")},
         {"device", device_json_}, {"environment", environment_.json}, {"settings", settings_json_},
-        {"candidate", trial.candidate.json()}, {"stage", quote(stage)}, {"selection", selection}, {"passed", json::boolean(trial.passed())},
+        {"candidate", trial.candidate.json()}, {"stage", quote(stage)}, {"selection", selection},
+        {"proposal", trial.proposal}, {"passed", json::boolean(trial.passed())},
+        {"validation_seed", !tuning && settings_.validation_seed ? quote(to_string(*settings_.validation_seed)) : "null"},
         {"verification", json::array(cases)}, {"failure", trial.failure.empty() ? "null" : quote(trial.failure)},
         {"memory_mode", quote(workspace_.shared() ? "shared_allocations" : "device_buffers_pinned_host_copies")},
         {"peak_requested_level_zero_bytes", to_string(add(multiply(workspace_.shared() ? 1 : 2, sizes_.device_bytes()), build.scratch_bytes))},
@@ -357,6 +383,7 @@ void Experiment::log(const Trial& trial, std::string_view stage, double search_n
         {"end_to_end_boundary", workspace_.shared() ? "null" :
             quote("staged_upload_then_plan_then_download_three_synchronized_submissions")},
         {"resident", distribution(trial.resident)}, {"end_to_end", distribution(trial.end_to_end)},
+        {"screen_control_resident", stage == "tuning_preliminary" ? distribution(trial.screen_control) : "null"},
         {"profiled_host", distribution(trial.profile_host)}, {"kernel_global", distribution(trial.profile_global)},
         {"kernel_context", distribution(trial.profile_context)}, {"profile_issue", quote(trial.profile_issue)},
         {"device_plan_timeline", trial.plan_span.empty() ? "null" : object({
@@ -366,6 +393,10 @@ void Experiment::log(const Trial& trial, std::string_view stage, double search_n
     if (log_.is_open()) {
         log_ << row << std::endl;
         if (!log_) throw std::runtime_error("failed to append experiment record");
+    }
+    if (tuning && feedback_.is_open()) {
+        feedback_ << row << std::endl;
+        if (!feedback_) throw std::runtime_error("failed to append tuning feedback");
     }
     std::cout << stage << " " << shape.text() << " " << trial.candidate.algorithm()
               << " " << trial.candidate.group_x << "x" << trial.candidate.group_y;

@@ -8,6 +8,8 @@
 namespace gemm {
 struct Settings {
     uint64_t seed = 20261209;
+    std::optional<uint64_t> validation_seed;
+    fs::path feedback;
     size_t warmups = 5, repeats = 30;
     size_t max_candidates = 12;
     unsigned budget_seconds = 120;
@@ -41,8 +43,10 @@ struct Trial {
     std::string failure;
     std::vector<CaseResult> cases;
     std::vector<double> resident, end_to_end, profile_host, profile_global, profile_context;
+    std::vector<double> screen_control;
     std::vector<double> plan_span, plan_transforms, plan_products, plan_recombine;
     std::string profile_issue;
+    std::string proposal = "null";
     bool passed() const { return failure.empty() && plan != nullptr; }
     void clear_measurements();
 };
@@ -65,6 +69,7 @@ public:
     void prepare_comparison(std::span<Trial*> trials, const TestCase& test) const;
     void final_benchmark(std::span<Trial*> trials) const;
     void measure(std::span<Trial*> trials, Measurement mode, Deadline deadline = Deadline::max()) const;
+    void screen(Trial& trial, Trial* control, Deadline deadline) const;
     void log(const Trial& trial, std::string_view stage, double search_ns = 0,
              std::string selection = "null") const;
     Trial bench(Candidate candidate, std::string_view required_cache_key = {},
@@ -80,7 +85,7 @@ private:
     Workspace workspace_;
     size_t scratch_limit_{};
     std::string run_id_, device_json_, settings_json_;
-    mutable std::ofstream log_;
+    mutable std::ofstream log_, feedback_;
 };
 
 std::vector<Shape> suite(std::string_view name);

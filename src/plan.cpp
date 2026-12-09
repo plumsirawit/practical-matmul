@@ -93,11 +93,17 @@ std::string Candidate::json() const {
     if (decomposed())
         return json::object({{"algorithm", json::quote(algorithm())}, {"leaf", leaf().json()},
             {"products_per_batch", to_string(products_per_batch())}});
-    if (registers == RegisterKernel::block_advanced)
-        return json::object({{"algorithm", json::quote(algorithm())}, {"group_x", to_string(group_x)},
+    if (registers == RegisterKernel::block_advanced) {
+        auto description = json::object({{"algorithm", json::quote(algorithm())}, {"group_x", to_string(group_x)},
             {"group_y", to_string(group_y)}, {"tile", to_string(tile)}, {"unroll", to_string(unroll)},
             {"rows_per_item", to_string(rows_per_item)}, {"cols_per_item", to_string(cols_per_item)},
             {"operand_schedule", json::quote(name(schedule))}, {"requested_grf", to_string(grf)}});
+        if (row_group) {
+            description.pop_back();
+            description += ",\"row_group\":" + to_string(row_group) + "}";
+        }
+        return description;
+    }
     if (registers != RegisterKernel::none)
         return json::object({{"algorithm", json::quote(algorithm())}, {"group_x", to_string(group_x)},
             {"group_y", to_string(group_y)}, {"tile", to_string(tile)}, {"unroll", to_string(unroll)},
@@ -188,13 +194,17 @@ Candidate Candidate::split_k(uint32_t partitions, uint32_t columns) {
 }
 
 Candidate Candidate::advanced_tile(uint32_t y, uint32_t k, uint32_t rows, uint32_t columns,
-                                    OperandSchedule schedule, uint32_t grf) {
+                                    OperandSchedule schedule, uint32_t grf, uint32_t row_group) {
     Candidate result{16, y, k, k, RegisterKernel::block_advanced, rows, columns, schedule, grf};
+    result.row_group = row_group;
     result.validate();
     return result;
 }
 
 void Candidate::validate() const {
+    if (row_group && (decomposed() || registers != RegisterKernel::block_advanced ||
+        (row_group != 2 && row_group != 4 && row_group != 8 && row_group != 16)))
+        throw std::invalid_argument("row grouping requires a classical advanced kernel and a band of 2, 4, 8 or 16");
     if (decomposed()) {
         static_cast<void>(products_per_batch());
         if (combined_products() && registers != RegisterKernel::block_advanced)
@@ -360,6 +370,11 @@ ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace& workspace,
         defines += define("PREFETCH_DISTANCE", distance) +
                    define("DOUBLE_BUFFER", candidate.schedule == OperandSchedule::pipeline);
         if (candidate.grf) defines += " -cl-intel-" + std::to_string(candidate.grf) + "-GRF-per-thread";
+        if (candidate.row_group) {
+            source = read_file(kernels / "grouped_order.cl") + "\n" + source;
+            defines += define("GRID_X", groups.groupCountX) + define("GRID_Y", groups.groupCountY) +
+                       define("ROW_GROUP", candidate.row_group);
+        }
     }
     auto specialization = shape.text() + ":" + candidate.json();
     auto entry = "gemm_" + algorithm;

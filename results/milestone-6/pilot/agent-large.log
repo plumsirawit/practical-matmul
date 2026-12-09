@@ -1,0 +1,38 @@
+tuning_preliminary 1024,1024,1024 naive 16x8 median=3358.36 us
+tuning_preliminary 1024,1024,1024 block_advanced 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=691.991 us
+tuning_preliminary 1024,1024,1024 block_advanced 16x2 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=684.646 us
+tuning_preliminary 1024,1024,1024 block_advanced 16x3 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=646.019 us
+tuning_preliminary 1024,1024,1024 block_advanced 16x4 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=650.429 us
+tuning_preliminary 1024,1024,1024 block_advanced 16x5 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=892.798 us
+tuning_preliminary 1024,1024,1024 block_advanced 16x6 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=796.7 us
+tuning_preliminary 1024,1024,1024 block_advanced 16x7 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=758.569 us
+tuning_preliminary 1024,1024,1024 block_advanced 16x2 unroll=32 k=32 per-item=16x1 prefetch_two grf=0 median=679.459 us
+tuning_preliminary 1024,1024,1024 block_advanced 16x3 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=984.224 us
+tuning_preliminary 1024,1024,1024 block_advanced 16x6 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=1099.23 us
+tuning_preliminary 1024,1024,1024 block_advanced 16x3 unroll=16 k=16 per-item=16x1 pipeline grf=0 median=748.748 us
+tuning_preliminary 1024,1024,1024 block_advanced 16x5 unroll=16 k=16 per-item=16x1 pipeline grf=0 median=832.035 us
+tuning_preliminary 1024,1024,1024 block_advanced 16x4 unroll=16 k=16 per-item=8x2 pipeline grf=128 median=716.882 us
+tuning_interleaved 1024,1024,1024 naive 16x8 median=3220.65 us
+tuning_interleaved 1024,1024,1024 block_advanced 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=597.74 us
+tuning_interleaved 1024,1024,1024 block_advanced 16x2 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=595.98 us
+tuning_interleaved 1024,1024,1024 block_advanced 16x3 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=656.782 us
+tuning_interleaved 1024,1024,1024 block_advanced 16x4 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=598.109 us
+tuning_interleaved 1024,1024,1024 block_advanced 16x5 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=726.178 us
+tuning_interleaved 1024,1024,1024 block_advanced 16x6 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=778.814 us
+tuning_interleaved 1024,1024,1024 block_advanced 16x7 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=673.343 us
+tuning_interleaved 1024,1024,1024 block_advanced 16x2 unroll=32 k=32 per-item=16x1 prefetch_two grf=0 median=596.734 us
+tuning_interleaved 1024,1024,1024 block_advanced 16x3 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=769.024 us
+tuning_interleaved 1024,1024,1024 block_advanced 16x6 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=890.611 us
+tuning_interleaved 1024,1024,1024 block_advanced 16x3 unroll=16 k=16 per-item=16x1 pipeline grf=0 median=637.217 us
+tuning_interleaved 1024,1024,1024 block_advanced 16x5 unroll=16 k=16 per-item=16x1 pipeline grf=0 median=627.61 us
+tuning_interleaved 1024,1024,1024 block_advanced 16x4 unroll=16 k=16 per-item=8x2 pipeline grf=128 median=620.659 us
+tuning_ranking 1024,1024,1024 block_advanced 16x2 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=595.786 us
+tuning_ranking 1024,1024,1024 block_advanced 16x2 unroll=32 k=32 per-item=16x1 prefetch_two grf=0 median=595.888 us
+tuning_ranking 1024,1024,1024 block_advanced 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=596.881 us
+tuning_ranking 1024,1024,1024 naive 16x8 median=3223.74 us
+validation 1024,1024,1024 block_advanced 16x2 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=606.774 us
+validation 1024,1024,1024 block_advanced 16x2 unroll=32 k=32 per-item=16x1 prefetch_two grf=0 median=613.268 us
+validation 1024,1024,1024 block_advanced 16x8 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=606.073 us
+validation 1024,1024,1024 naive 16x8 median=3253.16 us
+selection 1024,1024,1024 block_advanced 16x2 unroll=32 k=32 per-item=16x1 prefetch grf=0 median=606.774 us
+saved results/milestone-6/pilot/agent-large.plan

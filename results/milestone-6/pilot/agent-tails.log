@@ -1,0 +1,38 @@
+tuning_preliminary 513,257,519 naive 16x8 median=1660.82 us
+tuning_preliminary 513,257,519 block_advanced 16x2 unroll=16 k=16 per-item=8x1 prefetch grf=0 median=148.12 us
+tuning_preliminary 513,257,519 block_advanced 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=256 median=151.231 us
+tuning_preliminary 513,257,519 block_advanced 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=256 median=147.041 us
+tuning_preliminary 513,257,519 block_advanced 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=256 median=142.353 us
+tuning_preliminary 513,257,519 block_advanced 16x3 unroll=16 k=16 per-item=16x1 pipeline grf=256 median=131.127 us
+tuning_preliminary 513,257,519 block_advanced 16x5 unroll=16 k=16 per-item=16x1 pipeline grf=256 median=173.111 us
+tuning_preliminary 513,257,519 block_advanced 16x2 unroll=8 k=8 per-item=8x1 prefetch grf=0 median=173.879 us
+tuning_preliminary 513,257,519 block_advanced 16x3 unroll=8 k=8 per-item=8x1 prefetch grf=0 median=150.202 us
+tuning_preliminary 513,257,519 block_advanced 16x2 unroll=16 k=16 per-item=8x1 prefetch_two grf=0 median=162.63 us
+tuning_preliminary 513,257,519 block_advanced 16x3 unroll=16 k=16 per-item=8x1 prefetch_two grf=0 median=108.784 us
+tuning_preliminary 513,257,519 block_advanced 16x2 unroll=16 k=16 per-item=8x1 prefetch grf=0 median=116.445 us
+tuning_preliminary 513,257,519 block_advanced 16x3 unroll=16 k=16 per-item=8x1 prefetch grf=0 median=109.434 us
+tuning_preliminary 513,257,519 block_advanced 16x4 unroll=32 k=32 per-item=16x1 prefetch grf=256 median=132.792 us
+tuning_interleaved 513,257,519 naive 16x8 median=808.871 us
+tuning_interleaved 513,257,519 block_advanced 16x2 unroll=16 k=16 per-item=8x1 prefetch grf=0 median=93.1085 us
+tuning_interleaved 513,257,519 block_advanced 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=256 median=94.984 us
+tuning_interleaved 513,257,519 block_advanced 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=256 median=99.381 us
+tuning_interleaved 513,257,519 block_advanced 16x4 unroll=16 k=16 per-item=16x1 pipeline grf=256 median=99.223 us
+tuning_interleaved 513,257,519 block_advanced 16x3 unroll=16 k=16 per-item=16x1 pipeline grf=256 median=89.1785 us
+tuning_interleaved 513,257,519 block_advanced 16x5 unroll=16 k=16 per-item=16x1 pipeline grf=256 median=97.1515 us
+tuning_interleaved 513,257,519 block_advanced 16x2 unroll=8 k=8 per-item=8x1 prefetch grf=0 median=105.197 us
+tuning_interleaved 513,257,519 block_advanced 16x3 unroll=8 k=8 per-item=8x1 prefetch grf=0 median=99.532 us
+tuning_interleaved 513,257,519 block_advanced 16x2 unroll=16 k=16 per-item=8x1 prefetch_two grf=0 median=100.141 us
+tuning_interleaved 513,257,519 block_advanced 16x3 unroll=16 k=16 per-item=8x1 prefetch_two grf=0 median=93.6005 us
+tuning_interleaved 513,257,519 block_advanced 16x2 unroll=16 k=16 per-item=8x1 prefetch grf=0 median=97.4275 us
+tuning_interleaved 513,257,519 block_advanced 16x3 unroll=16 k=16 per-item=8x1 prefetch grf=0 median=93.544 us
+tuning_interleaved 513,257,519 block_advanced 16x4 unroll=32 k=32 per-item=16x1 prefetch grf=256 median=101.452 us
+tuning_ranking 513,257,519 block_advanced 16x3 unroll=16 k=16 per-item=16x1 pipeline grf=256 median=74.2715 us
+tuning_ranking 513,257,519 block_advanced 16x2 unroll=16 k=16 per-item=8x1 prefetch grf=0 median=78.054 us
+tuning_ranking 513,257,519 block_advanced 16x3 unroll=16 k=16 per-item=8x1 prefetch grf=0 median=77.965 us
+tuning_ranking 513,257,519 naive 16x8 median=705.888 us
+validation 513,257,519 block_advanced 16x3 unroll=16 k=16 per-item=16x1 pipeline grf=256 median=74.4855 us
+validation 513,257,519 block_advanced 16x3 unroll=16 k=16 per-item=8x1 prefetch grf=0 median=78.1465 us
+validation 513,257,519 block_advanced 16x2 unroll=16 k=16 per-item=8x1 prefetch grf=0 median=78.1335 us
+validation 513,257,519 naive 16x8 median=705.413 us
+selection 513,257,519 block_advanced 16x3 unroll=16 k=16 per-item=16x1 pipeline grf=256 median=74.4855 us
+saved results/milestone-6/pilot/agent-tails.plan

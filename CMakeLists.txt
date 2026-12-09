@@ -34,7 +34,7 @@ if(GIT_FOUND)
 endif()
 
 add_library(gemm_core STATIC src/runtime.cpp src/compiler.cpp src/common.cpp
-    src/reference.cpp src/plan.cpp src/benchmark.cpp src/optimizer.cpp)
+    src/reference.cpp src/plan.cpp src/benchmark.cpp src/optimizer.cpp src/autoresearch.cpp)
 target_compile_features(gemm_core PUBLIC cxx_std_20)
 target_include_directories(gemm_core PUBLIC include "${LEVEL_ZERO_INCLUDE_DIR}")
 target_link_libraries(gemm_core PUBLIC "${LEVEL_ZERO_LIBRARY}")
@@ -109,9 +109,17 @@ if(BUILD_TESTING)
     add_test(NAME gpu-winograd-tails COMMAND gemm bench --algorithm winograd
         --shape 1,1,1 --shape 35,67,19 --shape 65,64,64 --repeats 10
         --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+    add_test(NAME gpu-grouped-order-tails COMMAND gemm bench --algorithm block_advanced --geometry 2,8,2
+        --row-group 4 --shape 161,33,95 --repeats 10
+        --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+    add_test(NAME gpu-autoresearch COMMAND gemm tune --adaptive --shape 64,64,64
+        --max-candidates 12 --budget-seconds 25 --repeats 10 --validation-seed 6381
+        --save-plan "${CMAKE_CURRENT_BINARY_DIR}/ctest-adaptive.plan"
+        --feedback "${CMAKE_CURRENT_BINARY_DIR}/ctest-tuning.jsonl"
+        --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
     set_tests_properties(gpu-strassen-packed gpu-strassen-batched-replay gpu-probe gpu-vector-add gpu-naive-smoke gpu-tiled-8-smoke
         gpu-strassen_grouped gpu-strassen_vector gpu-strassen_fused gpu-strassen_hybrid gpu-strassen_local
-        gpu-strassen_local_packed gpu-winograd-tails
+        gpu-strassen_local_packed gpu-winograd-tails gpu-grouped-order-tails gpu-autoresearch
         gpu-block-io-tails gpu-block-io-store-tails gpu-advanced-pipeline gpu-advanced-prefetch
         gpu-split-k gpu-shared gpu-xmx-probe gpu-tiled-16-smoke gpu-tiled-32-smoke gpu-tune-and-replay-tails PROPERTIES
         LABELS gpu SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 45)

@@ -1,0 +1,15 @@
+# block_advanced Y MR NR K SCHEDULE GRF ROW_GROUP
+# The tuning leaders use one column per lane. Probe modest row-group changes,
+# adjacent K choices, and the low-spill 256-GRF double-buffered geometry.
+block_advanced 4 16 1 16 pipeline 256 0
+block_advanced 4 16 1 16 pipeline 256 2
+block_advanced 4 16 1 16 pipeline 256 4
+block_advanced 3 16 1 16 pipeline 256 0
+block_advanced 5 16 1 16 pipeline 256 0
+block_advanced 2 8 1 8 prefetch 0 0
+block_advanced 3 8 1 8 prefetch 0 0
+block_advanced 2 8 1 16 prefetch_two 0 0
+block_advanced 3 8 1 16 prefetch_two 0 0
+block_advanced 2 8 1 16 prefetch 0 2
+block_advanced 3 8 1 16 prefetch 0 2
+block_advanced 4 16 1 32 prefetch 256 0

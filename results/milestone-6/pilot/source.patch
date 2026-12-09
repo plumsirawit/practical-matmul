@@ -1,0 +1,507 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 9e4a95f..23044d1 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -37 +37 @@ add_library(gemm_core STATIC src/runtime.cpp src/compiler.cpp src/common.cpp
+-    src/reference.cpp src/plan.cpp src/benchmark.cpp src/optimizer.cpp)
++    src/reference.cpp src/plan.cpp src/benchmark.cpp src/optimizer.cpp src/autoresearch.cpp)
+@@ -111,0 +112,8 @@ if(BUILD_TESTING)
++    add_test(NAME gpu-grouped-order-tails COMMAND gemm bench --algorithm block_advanced --geometry 2,8,2
++        --row-group 4 --shape 161,33,95 --repeats 10
++        --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
++    add_test(NAME gpu-autoresearch COMMAND gemm tune --adaptive --shape 64,64,64
++        --max-candidates 12 --budget-seconds 25 --repeats 10 --validation-seed 6381
++        --save-plan "${CMAKE_CURRENT_BINARY_DIR}/ctest-adaptive.plan"
++        --feedback "${CMAKE_CURRENT_BINARY_DIR}/ctest-tuning.jsonl"
++        --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+@@ -114 +122 @@ if(BUILD_TESTING)
+-        gpu-strassen_local_packed gpu-winograd-tails
++        gpu-strassen_local_packed gpu-winograd-tails gpu-grouped-order-tails gpu-autoresearch
+diff --git a/include/gemm/benchmark.hpp b/include/gemm/benchmark.hpp
+index 943e21e..b81b5e7 100644
+--- a/include/gemm/benchmark.hpp
++++ b/include/gemm/benchmark.hpp
+@@ -10,0 +11,2 @@ struct Settings {
++    std::optional<uint64_t> validation_seed;
++    fs::path feedback;
+@@ -43,0 +46 @@ struct Trial {
++    std::vector<double> screen_control;
+@@ -45,0 +49 @@ struct Trial {
++    std::string proposal = "null";
+@@ -67,0 +72 @@ public:
++    void screen(Trial& trial, Trial* control, Deadline deadline) const;
+@@ -83 +88 @@ private:
+-    mutable std::ofstream log_;
++    mutable std::ofstream log_, feedback_;
+diff --git a/include/gemm/optimizer.hpp b/include/gemm/optimizer.hpp
+index d54b4fc..705aaaa 100644
+--- a/include/gemm/optimizer.hpp
++++ b/include/gemm/optimizer.hpp
+@@ -3,0 +4 @@
++#include "gemm/autoresearch.hpp"
+@@ -13,0 +15,7 @@ struct SavedPlan {
++struct ResearchOptions {
++    bool adaptive = false;
++    std::optional<SavedPlan> incumbent;
++    std::vector<Candidate> recipes;
++    bool active() const { return adaptive || !recipes.empty() || incumbent.has_value(); }
++};
++
+@@ -18 +26 @@ public:
+-    Trial compile(Experiment& experiment, const fs::path& save_to) const;
++    Trial compile(Experiment& experiment, const fs::path& save_to, const ResearchOptions& research = {}) const;
+diff --git a/include/gemm/plan.hpp b/include/gemm/plan.hpp
+index b49b465..a4f69a6 100644
+--- a/include/gemm/plan.hpp
++++ b/include/gemm/plan.hpp
+@@ -28,0 +29 @@ struct Candidate {
++    uint32_t row_group = 0;
+@@ -53 +54 @@ struct Candidate {
+-                                   OperandSchedule schedule, uint32_t grf = 0);
++                                   OperandSchedule schedule, uint32_t grf = 0, uint32_t row_group = 0);
+diff --git a/src/benchmark.cpp b/src/benchmark.cpp
+index c7f0f31..0f8ed8b 100644
+--- a/src/benchmark.cpp
++++ b/src/benchmark.cpp
+@@ -159,5 +159,8 @@ Experiment::Experiment(const Runtime& runtime, const Compiler& compiler, const S
+-    if (!results.empty()) {
+-        if (results.has_parent_path()) fs::create_directories(results.parent_path());
+-        log_.open(results, std::ios::app);
+-        if (!log_) throw std::runtime_error("cannot append to " + results.string());
+-    }
++    const auto open_log = [](std::ofstream& output, const fs::path& path) {
++        if (path.empty()) return;
++        if (path.has_parent_path()) fs::create_directories(path.parent_path());
++        output.open(path, std::ios::app);
++        if (!output) throw std::runtime_error("cannot append to " + path.string());
++    };
++    open_log(log_, results);
++    open_log(feedback_, settings_.feedback);
+@@ -195,0 +199 @@ void Experiment::validate_final(std::span<Trial*> trials) const {
++    const auto seed = settings_.validation_seed.value_or(settings_.seed);
+@@ -198 +202 @@ void Experiment::validate_final(std::span<Trial*> trials) const {
+-        const auto test = reference(shape, validation_patterns[i], case_seed(settings_.seed, Stage::validation, i));
++        const auto test = reference(shape, validation_patterns[i], case_seed(seed, Stage::validation, i));
+@@ -203 +207 @@ void Experiment::validate_final(std::span<Trial*> trials) const {
+-                                    case_seed(settings_.seed, Stage::validation, validation_patterns.size()));
++                                    case_seed(seed, Stage::validation, validation_patterns.size()));
+@@ -210,0 +215 @@ void Trial::clear_measurements() {
++    screen_control.clear();
+@@ -231 +236,2 @@ void Experiment::final_benchmark(std::span<Trial*> trials) const {
+-    const auto performance = reference(shape, Pattern::dense, case_seed(settings_.seed, Stage::performance, 0));
++    const auto seed = settings_.validation_seed.value_or(settings_.seed);
++    const auto performance = reference(shape, Pattern::dense, case_seed(seed, Stage::performance, 0));
+@@ -235,0 +242,17 @@ void Experiment::final_benchmark(std::span<Trial*> trials) const {
++void Experiment::screen(Trial& trial, Trial* control, Deadline deadline) const {
++    std::array pair{&trial, control};
++    if (!control) {
++        measure(std::span(pair).first(1), Measurement::preliminary, deadline);
++        return;
++    }
++    auto saved = std::move(control->resident);
++    control->resident.clear();
++    try {
++        measure(pair, Measurement::preliminary, deadline);
++    } catch (...) {
++        trial.screen_control = std::exchange(control->resident, std::move(saved));
++        throw;
++    }
++    trial.screen_control = std::exchange(control->resident, std::move(saved));
++}
++
+@@ -321,0 +345 @@ void Experiment::log(const Trial& trial, std::string_view stage, double search_n
++    const bool tuning = stage.starts_with("tuning_");
+@@ -331 +355,3 @@ void Experiment::log(const Trial& trial, std::string_view stage, double search_n
+-        {"candidate", trial.candidate.json()}, {"stage", quote(stage)}, {"selection", selection}, {"passed", json::boolean(trial.passed())},
++        {"candidate", trial.candidate.json()}, {"stage", quote(stage)}, {"selection", selection},
++        {"proposal", trial.proposal}, {"passed", json::boolean(trial.passed())},
++        {"validation_seed", !tuning && settings_.validation_seed ? quote(to_string(*settings_.validation_seed)) : "null"},
+@@ -359,0 +386 @@ void Experiment::log(const Trial& trial, std::string_view stage, double search_n
++        {"screen_control_resident", stage == "tuning_preliminary" ? distribution(trial.screen_control) : "null"},
+@@ -369,0 +397,4 @@ void Experiment::log(const Trial& trial, std::string_view stage, double search_n
++    if (tuning && feedback_.is_open()) {
++        feedback_ << row << std::endl;
++        if (!feedback_) throw std::runtime_error("failed to append tuning feedback");
++    }
+diff --git a/src/main.cpp b/src/main.cpp
+index a46165a..c76bf79 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -176,0 +177 @@ int main(int argc, char** argv) {
++        ResearchOptions research;
+@@ -183,2 +184,2 @@ int main(int argc, char** argv) {
+-        fs::path load_plan, save_plan, leaf_plan;
+-        uint32_t tile = 16, unroll = 4, grf = 0;
++        fs::path load_plan, save_plan, leaf_plan, incumbent_plan, recipe_file;
++        uint32_t tile = 16, unroll = 4, grf = 0, row_group = 0;
+@@ -194,0 +196 @@ int main(int argc, char** argv) {
++            if (option == "--adaptive") { research.adaptive = true; continue; }
+@@ -211,0 +214,4 @@ int main(int argc, char** argv) {
++            else if (option == "--incumbent") incumbent_plan = value;
++            else if (option == "--recipe-file") recipe_file = value;
++            else if (option == "--feedback") settings.feedback = value;
++            else if (option == "--row-group") row_group = static_cast<uint32_t>(integer(value, 16));
+@@ -236,0 +243 @@ int main(int argc, char** argv) {
++            else if (option == "--validation-seed") settings.validation_seed = integer(value, UINT64_MAX);
+@@ -248 +255 @@ int main(int argc, char** argv) {
+-                "       block_advanced: --schedule serial|prefetch|prefetch_two|pipeline --grf 0|128|256 [--geometry Y,MR,NR]\n"
++                "       block_advanced: --schedule serial|prefetch|prefetch_two|pipeline --grf 0|128|256 [--geometry Y,MR,NR] [--row-group 0|2|4|8|16]\n"
+@@ -249,0 +257 @@ int main(int argc, char** argv) {
++                "       [--adaptive] [--recipe-file PATH] [--incumbent PATH] [--feedback PATH] [--validation-seed UINT64]\n"
+@@ -257 +265 @@ int main(int argc, char** argv) {
+-        if (command == "selftest") { selftest(); reference_selftest(); return 0; }
++        if (command == "selftest") { selftest(); reference_selftest(); autoresearch_selftest(); return 0; }
+@@ -258,0 +267,7 @@ int main(int argc, char** argv) {
++        const bool research_requested = research.adaptive || !recipe_file.empty() || !incumbent_plan.empty();
++        if ((research_requested || !settings.feedback.empty()) && !searching)
++            throw std::invalid_argument("autoresearch options require tuning");
++        if (research_requested && (settings.explore_register_tiles || settings.explore_advanced_tiles))
++            throw std::invalid_argument("choose an autoresearch strategy or an exploration grid");
++        if (research.adaptive && !candidate_limit_given) settings.max_candidates = 40;
++        if (!recipe_file.empty()) research.recipes = load_recipes(recipe_file);
+@@ -267 +282 @@ int main(int argc, char** argv) {
+-            return Candidate::advanced_tile(g.n, tile, g.m, g.p, schedule, grf);
++            return Candidate::advanced_tile(g.n, tile, g.m, g.p, schedule, grf, row_group);
+@@ -306,0 +322,9 @@ int main(int argc, char** argv) {
++            if (row_group && (command != "bench" || saved || algorithm != "block_advanced"))
++                throw std::invalid_argument("--row-group applies to a new block_advanced benchmark");
++            if (!incumbent_plan.empty()) {
++                research.incumbent = SavedPlan::load(incumbent_plan);
++                if (shapes.size() != 1 || shapes.front() != research.incumbent->shape ||
++                    research.incumbent->candidate.decomposed() || settings.max_candidates < 2)
++                    throw std::invalid_argument("incumbent requires its original shape, a classical plan, and room for two candidates");
++                if (target.empty()) target = research.incumbent->target;
++            }
+@@ -322,2 +346,10 @@ int main(int argc, char** argv) {
+-            if (!save_plan.empty() && fs::absolute(save_plan).lexically_normal() == fs::absolute(results).lexically_normal())
+-                throw std::invalid_argument("saved plan and experiment log must have different paths");
++            const auto aliases = [](const fs::path& a, const fs::path& b) {
++                if (a.empty() || b.empty()) return false;
++                std::error_code ignored;
++                return fs::weakly_canonical(a) == fs::weakly_canonical(b) || fs::equivalent(a, b, ignored);
++            };
++            if (aliases(save_plan, results) || aliases(settings.feedback, results) ||
++                aliases(settings.feedback, save_plan) || aliases(save_plan, incumbent_plan) ||
++                aliases(results, incumbent_plan) || aliases(settings.feedback, incumbent_plan) ||
++                aliases(save_plan, recipe_file) || aliases(results, recipe_file) || aliases(settings.feedback, recipe_file))
++                throw std::invalid_argument("research inputs and benchmark outputs must use distinct paths");
+@@ -350,0 +383,3 @@ int main(int argc, char** argv) {
++        if (research.incumbent && (research.incumbent->device_identity != device.identity() ||
++            research.incumbent->compiler_version != compiler.version() || research.incumbent->target != compiler.target()))
++            throw std::runtime_error("incumbent plan requires the original device, driver, compiler and target");
+@@ -360 +395 @@ int main(int argc, char** argv) {
+-                const auto winner = optimizer.compile(experiment, path);
++                const auto winner = optimizer.compile(experiment, path, research);
+diff --git a/src/optimizer.cpp b/src/optimizer.cpp
+index 141092a..222f6c9 100644
+--- a/src/optimizer.cpp
++++ b/src/optimizer.cpp
+@@ -18,0 +19 @@ constexpr std::string_view plan_v4 = "GEMM_PLAN_4";
++constexpr std::string_view plan_v5 = "GEMM_PLAN_5";
+@@ -98 +99 @@ SavedPlan SavedPlan::load(const fs::path& path) {
+-    if (version == plan_v2 || version == plan_v3 || version == plan_v4) {
++    if (version == plan_v2 || version == plan_v3 || version == plan_v4 || version == plan_v5) {
+@@ -103 +104 @@ SavedPlan SavedPlan::load(const fs::path& path) {
+-        if (version == plan_v3 || version == plan_v4) {
++        if (version == plan_v3 || version == plan_v4 || version == plan_v5) {
+@@ -106 +107 @@ SavedPlan SavedPlan::load(const fs::path& path) {
+-                (version == plan_v3 && c.registers != RegisterKernel::block_advanced))
++                (version != plan_v4 && c.registers != RegisterKernel::block_advanced))
+@@ -119,0 +121 @@ SavedPlan SavedPlan::load(const fs::path& path) {
++    if (version == plan_v5 && (!(input >> c.row_group) || !c.row_group)) throw invalid();
+@@ -141 +143,2 @@ void SavedPlan::save(const fs::path& path) const {
+-        out << (c.decomposed() ? plan_v4 : advanced ? plan_v3 : register_tile ? plan_v2 : plan_v1) << '\n' << shape.text() << '\n'
++        out << (c.row_group ? plan_v5 : c.decomposed() ? plan_v4 : advanced ? plan_v3 :
++                register_tile ? plan_v2 : plan_v1) << '\n' << shape.text() << '\n'
+@@ -147,0 +151 @@ void SavedPlan::save(const fs::path& path) const {
++        if (c.row_group) out << ' ' << c.row_group;
+@@ -160 +164 @@ void SavedPlan::save(const fs::path& path) const {
+-Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const {
++Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to, const ResearchOptions& research) const {
+@@ -163 +167,4 @@ Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const
+-    const auto candidates = grid(experiment.shape, settings_);
++    const auto candidates = research.active() ? std::vector<Candidate>{} : grid(experiment.shape, settings_);
++    AdaptiveSearch search(experiment.shape, settings_.seed, research.adaptive,
++                          research.incumbent ? std::optional{research.incumbent->candidate} : std::nullopt,
++                          research.recipes);
+@@ -165 +172 @@ Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const
+-    trials.reserve(candidates.size());
++    trials.reserve(settings_.max_candidates);
+@@ -168,0 +176 @@ Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const
++    Trial* incumbent = nullptr;
+@@ -175 +183 @@ Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const
+-        for (size_t i = 0; i < std::min(candidates.size(), settings_.max_candidates); ++i) {
++        for (size_t i = 0; i < settings_.max_candidates; ++i) {
+@@ -177 +185,5 @@ Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const
+-            Trial& trial = trials.emplace_back(candidates[i]);
++            const auto proposal = research.active() ? search.next() :
++                i < candidates.size() ? std::optional{Proposal{candidates[i], "grid", {}}} : std::nullopt;
++            if (!proposal) break;
++            Trial& trial = trials.emplace_back(proposal->candidate);
++            if (research.active()) trial.proposal = proposal->json();
+@@ -180,0 +193,3 @@ Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const
++                if (research.incumbent && trial.candidate == research.incumbent->candidate &&
++                    (!trial.passed() || trial.build.key() != research.incumbent->cache_key))
++                    throw std::runtime_error("incumbent plan failed to reproduce its compiled cache key");
+@@ -187,2 +202,10 @@ Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const
+-                    std::array comparison{&trial};
+-                    experiment.measure(comparison, Measurement::preliminary, deadline);
++                    const auto control = research.active() ? (incumbent ? incumbent : baseline) : nullptr;
++                    experiment.screen(trial, control != &trial ? control : nullptr, deadline);
++                    if (research.incumbent && trial.candidate == research.incumbent->candidate) {
++                        incumbent = &trial;
++                        search.observe(trial.candidate, 1.0);
++                    } else if (!trial.screen_control.empty()) {
++                        search.observe(trial.candidate, median(trial.resident) / median(trial.screen_control));
++                    } else if (research.active()) {
++                        search.observe(trial.candidate, median(trial.resident));
++                    }
+@@ -203 +226 @@ Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const
+-        if ((settings_.explore_register_tiles || settings_.explore_advanced_tiles) && !screened.empty()) {
++        if ((settings_.explore_register_tiles || settings_.explore_advanced_tiles || research.active()) && !screened.empty()) {
+@@ -224,0 +248,2 @@ Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const
++        if (incumbent && incumbent != baseline && std::ranges::find(finalists, incumbent) == finalists.end())
++            finalists.push_back(incumbent);
+@@ -251,0 +277 @@ Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const
++            if (incumbent && std::ranges::find(finalists, incumbent) == finalists.end()) finalists.push_back(incumbent);
+@@ -287,0 +314 @@ Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const
++    const auto incumbent_ns = incumbent && incumbent->passed() ? median(incumbent->resident) : INFINITY;
+@@ -298,0 +326 @@ Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const
++        {"incumbent_validation_median_ns", json::number(incumbent_ns)},
+diff --git a/src/plan.cpp b/src/plan.cpp
+index e82ad89..a23e83f 100644
+--- a/src/plan.cpp
++++ b/src/plan.cpp
+@@ -96,2 +96,2 @@ std::string Candidate::json() const {
+-    if (registers == RegisterKernel::block_advanced)
+-        return json::object({{"algorithm", json::quote(algorithm())}, {"group_x", to_string(group_x)},
++    if (registers == RegisterKernel::block_advanced) {
++        auto description = json::object({{"algorithm", json::quote(algorithm())}, {"group_x", to_string(group_x)},
+@@ -100,0 +101,6 @@ std::string Candidate::json() const {
++        if (row_group) {
++            description.pop_back();
++            description += ",\"row_group\":" + to_string(row_group) + "}";
++        }
++        return description;
++    }
+@@ -191 +197 @@ Candidate Candidate::advanced_tile(uint32_t y, uint32_t k, uint32_t rows, uint32
+-                                    OperandSchedule schedule, uint32_t grf) {
++                                    OperandSchedule schedule, uint32_t grf, uint32_t row_group) {
+@@ -192,0 +199 @@ Candidate Candidate::advanced_tile(uint32_t y, uint32_t k, uint32_t rows, uint32
++    result.row_group = row_group;
+@@ -197,0 +205,3 @@ void Candidate::validate() const {
++    if (row_group && (decomposed() || registers != RegisterKernel::block_advanced ||
++        (row_group != 2 && row_group != 4 && row_group != 8 && row_group != 16)))
++        throw std::invalid_argument("row grouping requires a classical advanced kernel and a band of 2, 4, 8 or 16");
+@@ -362,0 +373,5 @@ ExecutionPlan::ExecutionPlan(const Runtime& runtime, const Workspace& workspace,
++        if (candidate.row_group) {
++            source = read_file(kernels / "grouped_order.cl") + "\n" + source;
++            defines += define("GRID_X", groups.groupCountX) + define("GRID_Y", groups.groupCountY) +
++                       define("ROW_GROUP", candidate.row_group);
++        }
+diff --git a/include/gemm/autoresearch.hpp b/include/gemm/autoresearch.hpp
+new file mode 100644
+index 0000000..c27f223
+--- /dev/null
++++ b/include/gemm/autoresearch.hpp
+@@ -0,0 +1,32 @@
++#pragma once
++
++#include "gemm/plan.hpp"
++
++namespace gemm {
++struct Proposal {
++    Candidate candidate;
++    std::string_view origin;
++    std::optional<Candidate> parent;
++    std::string json() const;
++};
++
++Candidate parse_recipe(std::string_view line);
++std::vector<Candidate> load_recipes(const fs::path& path);
++
++class AdaptiveSearch {
++public:
++    AdaptiveSearch(Shape shape, uint64_t seed, bool adaptive, std::optional<Candidate> incumbent,
++                   std::span<const Candidate> recipes);
++    std::optional<Proposal> next();
++    void observe(Candidate candidate, double relative_latency);
++private:
++    Random random_;
++    bool mutate_;
++    size_t cursor_{};
++    std::vector<Proposal> queue_;
++    std::vector<Candidate> visited_;
++    std::vector<std::pair<Candidate, double>> leaders_;
++};
++
++void autoresearch_selftest();
++}
+diff --git a/kernels/grouped_order.cl b/kernels/grouped_order.cl
+new file mode 100644
+index 0000000..48b6edd
+--- /dev/null
++++ b/kernels/grouped_order.cl
+@@ -0,0 +1,10 @@
++// Remap the row-major workgroup grid to column-major order within row bands.
++// The last band uses its actual height, so every output tile occurs once.
++static inline size_t grouped_id(uint dim) {
++    const size_t linear = get_group_id(1) * GRID_X + get_group_id(0);
++    const size_t first_row = (linear / ((size_t)GRID_X * ROW_GROUP)) * ROW_GROUP;
++    const size_t height = min((size_t)ROW_GROUP, GRID_Y - first_row);
++    const size_t offset = linear - first_row * GRID_X;
++    return dim == 0 ? offset / height : first_row + offset % height;
++}
++#define get_group_id(dim) grouped_id(dim)
+diff --git a/src/autoresearch.cpp b/src/autoresearch.cpp
+new file mode 100644
+index 0000000..7fe9169
+--- /dev/null
++++ b/src/autoresearch.cpp
+@@ -0,0 +1,146 @@
++#include "gemm/autoresearch.hpp"
++
++#include <algorithm>
++#include <cmath>
++#include <fstream>
++#include <sstream>
++
++namespace gemm {
++std::string Proposal::json() const {
++    return json::object({{"origin", json::quote(origin)}, {"parent", parent ? parent->json() : "null"}});
++}
++
++Candidate parse_recipe(std::string_view line) {
++    std::istringstream input{std::string(line)};
++    std::string family, y, rows, cols, k, schedule, grf, band;
++    if (!(input >> family >> y >> rows >> cols >> k >> schedule >> grf >> band) ||
++        family != "block_advanced" || !(input >> std::ws).eof())
++        throw std::invalid_argument("expected block_advanced Y MR NR K SCHEDULE GRF ROW_GROUP");
++    const auto number = [](std::string_view text, uint32_t max) {
++        return static_cast<uint32_t>(integer(text, max));
++    };
++    return Candidate::advanced_tile(number(y, 8), number(k, 32), number(rows, 16), number(cols, 4),
++                                    parse_schedule(schedule), number(grf, 256), number(band, 16));
++}
++
++std::vector<Candidate> load_recipes(const fs::path& path) {
++    constexpr size_t byte_limit = 64 * 1024;
++    if (!fs::is_regular_file(path)) throw std::invalid_argument("recipe file must be a regular file");
++    std::ifstream file(path, std::ios::binary);
++    if (!file) throw std::runtime_error("cannot open recipe file");
++    std::string content(byte_limit + 1, '\0');
++    file.read(content.data(), static_cast<std::streamsize>(content.size()));
++    if (file.bad() || file.gcount() > static_cast<std::streamsize>(byte_limit))
++        throw std::invalid_argument("cannot read recipe file within 64 KiB");
++    content.resize(static_cast<size_t>(file.gcount()));
++    std::istringstream lines(std::move(content));
++    std::vector<Candidate> candidates;
++    size_t line_number = 0;
++    for (std::string line; std::getline(lines, line);) {
++        ++line_number;
++        const auto first = line.find_first_not_of(" \t\r");
++        if (first == std::string::npos || line[first] == '#') continue;
++        if (candidates.size() == 256 || line.size() > 160)
++            throw std::invalid_argument("recipe file supports up to 256 rows of 160 characters each");
++        try {
++            candidates.push_back(parse_recipe(line));
++        } catch (const std::invalid_argument& error) {
++            throw std::invalid_argument("recipe line " + std::to_string(line_number) + ": " + error.what());
++        }
++    }
++    if (candidates.empty()) throw std::invalid_argument("recipe file contains no configurations");
++    return candidates;
++}
++
++AdaptiveSearch::AdaptiveSearch(Shape shape, uint64_t seed, bool adaptive, std::optional<Candidate> incumbent,
++                               std::span<const Candidate> recipes)
++    : random_(seed), mutate_(adaptive && shape.n >= 4 && shape.m >= 16 && shape.p >= 16) {
++    queue_.push_back({{}, "naive", {}});
++    if (incumbent) queue_.push_back({*incumbent, "incumbent", {}});
++    for (auto recipe : recipes) queue_.push_back({recipe, "recipe", {}});
++    if (!adaptive) return;
++    if (!mutate_) {
++        for (uint32_t k : {8, 16, 32})
++            queue_.push_back({Candidate::tiled(k, 4), "seed", {}});
++        return;
++    }
++    using S = OperandSchedule;
++    const std::array seeds{
++        Candidate::advanced_tile(1, 16, 8, 2, S::pipeline),
++        Candidate::advanced_tile(4, 16, 16, 1, S::pipeline, 128),
++        Candidate::advanced_tile(8, 32, 16, 1, S::prefetch),
++        Candidate::advanced_tile(4, 32, 8, 2, S::prefetch_two),
++        Candidate::advanced_tile(2, 8, 8, 4, S::serial),
++        Candidate::advanced_tile(6, 16, 8, 2, S::pipeline, 256),
++        Candidate::advanced_tile(3, 16, 16, 1, S::serial, 0, 4),
++        Candidate::advanced_tile(2, 32, 8, 2, S::prefetch, 0, 8)
++    };
++    for (auto candidate : seeds) queue_.push_back({candidate, "seed", {}});
++}
++
++std::optional<Proposal> AdaptiveSearch::next() {
++    while (cursor_ < queue_.size()) {
++        const auto proposal = queue_[cursor_++];
++        if (std::ranges::find(visited_, proposal.candidate) != visited_.end()) continue;
++        visited_.push_back(proposal.candidate);
++        return proposal;
++    }
++    if (!mutate_) return std::nullopt;
++    const auto choose = [this](auto values) { return values[random_.next() % values.size()]; };
++    for (size_t attempt = 0; attempt < 512; ++attempt) {
++        std::optional<Candidate> parent;
++        // Periodic random restarts sample outside the neighborhoods of the leaders.
++        if (!leaders_.empty() && visited_.size() % 4 && attempt < 64)
++            parent = leaders_[random_.next() % leaders_.size()].first;
++        auto candidate = parent.value_or(Candidate::advanced_tile(4, 16, 8, 2, OperandSchedule::serial));
++        const auto axis = random_.next() % 7;
++        if (!parent || axis == 0) candidate.group_y = 1 + random_.next() % 8;
++        if (!parent || axis == 1) candidate.rows_per_item = choose(std::array{4U, 8U, 16U});
++        if (!parent || axis == 2) candidate.cols_per_item = choose(std::array{1U, 2U, 4U});
++        if (!parent || axis == 3) candidate.unroll = candidate.tile = choose(std::array{8U, 16U, 32U});
++        if (!parent || axis == 4) candidate.schedule = static_cast<OperandSchedule>(random_.next() % 4);
++        if (!parent || axis == 5) candidate.grf = choose(std::array{0U, 128U, 256U});
++        if (!parent || axis == 6) candidate.row_group = choose(std::array{0U, 2U, 4U, 8U, 16U});
++        if (std::ranges::find(visited_, candidate) != visited_.end()) continue;
++        visited_.push_back(candidate);
++        return Proposal{candidate, parent ? "mutation" : "random", parent};
++    }
++    return std::nullopt;
++}
++
++void AdaptiveSearch::observe(Candidate candidate, double relative_latency) {
++    if (candidate.registers != RegisterKernel::block_advanced || !std::isfinite(relative_latency)) return;
++    leaders_.emplace_back(candidate, relative_latency);
++    std::ranges::stable_sort(leaders_, {}, &std::pair<Candidate, double>::second);
++    if (leaders_.size() > 4) leaders_.pop_back();
++}
++
++void autoresearch_selftest() {
++    const auto candidate = parse_recipe("block_advanced 3 16 1 32 prefetch 128 4");
++    if (candidate.row_group != 4 || candidate.group_y != 3 || candidate.tile != 32)
++        throw std::runtime_error("recipe parsing test failed");
++    for (const auto input : {"shell anything", "block_advanced 3 16 1 32 prefetch 128 3",
++                            "block_advanced 3 16 1 32 prefetch 128 0 extra"}) {
++        bool rejected = false;
++        try { static_cast<void>(parse_recipe(input)); }
++        catch (const std::invalid_argument&) { rejected = true; }
++        if (!rejected) throw std::runtime_error("invalid recipe was accepted");
++    }
++    AdaptiveSearch a({512,512,512}, 17, true, candidate, {});
++    AdaptiveSearch b({512,512,512}, 17, true, candidate, {});
++    std::vector<Candidate> visited;
++    bool mutated = false;
++    for (size_t i = 0; i < 32; ++i) {
++        const auto x = a.next(), y = b.next();
++        if (!x || !y || x->candidate != y->candidate || x->parent != y->parent ||
++            std::ranges::find(visited, x->candidate) != visited.end())
++            throw std::runtime_error("adaptive proposal reproducibility test failed");
++        x->candidate.validate();
++        mutated |= x->parent.has_value();
++        visited.push_back(x->candidate);
++        a.observe(x->candidate, 1.0 + i);
++        b.observe(y->candidate, 1.0 + i);
++    }
++    if (!mutated) throw std::runtime_error("adaptive search test produced no mutations");
++}
++}

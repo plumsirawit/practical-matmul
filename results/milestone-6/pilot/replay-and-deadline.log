@@ -1,0 +1,13 @@
+tuning_preliminary 513,257,519 naive 16x8 median=1661.66 us
+tuning_preliminary 513,257,519 block_advanced 16x3 unroll=16 k=16 per-item=16x1 prefetch grf=0 median=172.542 us
+tuning_interleaved 513,257,519 naive 16x8 median=1234.3 us
+tuning_interleaved 513,257,519 block_advanced 16x3 unroll=16 k=16 per-item=16x1 prefetch grf=0 median=152.249 us
+tuning_ranking 513,257,519 block_advanced 16x3 unroll=16 k=16 per-item=16x1 prefetch grf=0 median=112.394 us
+tuning_ranking 513,257,519 naive 16x8 median=737.312 us
+validation 513,257,519 block_advanced 16x3 unroll=16 k=16 per-item=16x1 prefetch grf=0 median=111.45 us
+validation 513,257,519 naive 16x8 median=736.843 us
+selection 513,257,519 block_advanced 16x3 unroll=16 k=16 per-item=16x1 prefetch grf=0 median=111.45 us
+saved results/milestone-6/pilot/grouped-smoke.plan
+validation 513,257,519 block_advanced 16x3 unroll=16 k=16 per-item=16x1 prefetch grf=0 median=110.091 us
+error: shape 4096,4096,4096 exceeds configured GPU or host memory budget
+selection 3072,3072,3072 naive 16x8 failed: search budget elapsed before a candidate passed screening

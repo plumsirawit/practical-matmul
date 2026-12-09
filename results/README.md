@@ -51,3 +51,7 @@ Six matched rounds compare the advanced classical kernels with prior Level Zero 
 Matched GPU rounds compare two one-level Strassen schedules with tuned classical GEMM, oneMKL, and oneDNN. The run records also contain device phase timings, scratch use, and structural-zero numerical checks. [Milestone 5 report](milestone-5/README.md)
 
 The follow-up measures seven additional one-level variants and checks structural-zero cancellation in each output quadrant. [Advanced one-level results](milestone-5/advanced/README.md)
+
+## Milestone 6
+
+The pilot combines an adaptive C++ search with feedback-driven Codex proposals. The log includes candidate ancestry, tuning and validation records, saved plans, and matched GPU measurements. [Pilot report](milestone-6/README.md)
