@@ -37,3 +37,7 @@ For the irregular shape, Run A recorded a 285.68–357.45 µs p10–p90 range, a
 A test compiler shim exercised three failure paths. The optimizer recorded an injected compile exit code 42 and rejected a kernel that left the first output element poisoned. When the shim delayed compilation past a one-second search budget, the optimizer terminated the compile and returned the already screened naive plan after independent validation. Both fallback cases saved the chosen configuration. [Fault log and shim source](milestone-2-faults.log) · [Structured fault results](milestone-2-faults.jsonl)
 
 The first replay exposed a varying driver UUID even when the device UUID, driver version, API version, and hardware IP were identical. Replay now uses those stable fields and the native-kernel compatibility UUID. The raw driver UUID remains in the probe and experiment logs. The older bring-up logs and plans are retained as historical records. Plans using the previous identity format fail the current replay check. [Initial GPU bring-up](milestone-0.log) · [Pre-fix replay record](milestone-2-pre-replay-fix.log) · [Final replay record](milestone-2-replay.jsonl)
+
+## Milestone 3
+
+The external comparison adds Intel oneMKL and oneDNN on the same Arc GPU, using the four saved quick-suite plans. [Milestone 3 findings and raw data](milestone-3.md)

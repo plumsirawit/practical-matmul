@@ -1,0 +1,37 @@
+if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "IntelLLVM")
+    message(FATAL_ERROR "GEMM_BUILD_BASELINES uses Intel's SYCL C++ compiler (icpx). Use a separate build directory.")
+endif()
+
+find_package(MKL CONFIG QUIET HINTS /opt/intel/oneapi/mkl/latest)
+find_package(dnnl 3.11 CONFIG QUIET)
+add_executable(gemm-compare compare.cpp)
+target_link_libraries(gemm-compare PRIVATE gemm_core)
+target_compile_options(gemm-compare PRIVATE -fsycl -Wall -Wextra -Wpedantic -fno-fast-math -ffp-contract=off)
+target_link_options(gemm-compare PRIVATE -fsycl)
+
+if(TARGET MKL::MKL_SYCL::BLAS)
+    target_link_libraries(gemm-compare PRIVATE MKL::MKL_SYCL::BLAS)
+    target_compile_definitions(gemm-compare PRIVATE GEMM_HAS_ONEMKL=1 GEMM_MKL_VERSION="${MKL_VERSION}")
+    set(has_mkl TRUE)
+else()
+    message(STATUS "oneMKL baseline unavailable: oneMKL SYCL BLAS CMake target was not found")
+endif()
+
+if(TARGET DNNL::dnnl AND DNNL_GPU_RUNTIME MATCHES "^(SYCL|DPCPP)$" AND DNNL_GPU_VENDOR STREQUAL "INTEL")
+    target_link_libraries(gemm-compare PRIVATE DNNL::dnnl)
+    target_compile_definitions(gemm-compare PRIVATE GEMM_HAS_ONEDNN=1)
+    set(has_dnnl TRUE)
+else()
+    message(STATUS "oneDNN baseline unavailable: an Intel GPU oneDNN build with the SYCL runtime is required")
+endif()
+
+if(BUILD_TESTING AND (has_mkl OR has_dnnl))
+    set(requirement)
+    if(has_mkl AND has_dnnl)
+        set(requirement --require-all)
+    endif()
+    add_test(NAME gpu-external-baselines COMMAND gemm-compare --suite smoke --repeats 10
+        --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable ${requirement})
+    set_tests_properties(gpu-external-baselines PROPERTIES LABELS gpu
+        SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 90 ENVIRONMENT "ONEAPI_DEVICE_SELECTOR=level_zero:gpu")
+endif()

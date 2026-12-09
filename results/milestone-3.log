@@ -1,0 +1,50 @@
+2026-12-09T05:17:52+01:00
+Round 1
+128,128,128 level-zero-naive pass 30.6765 us
+128,128,128 level-zero-selected pass 26.1065 us
+128,128,128 onemkl pass 22.9535 us
+128,128,128 onednn pass 21.6735 us
+256,256,256 level-zero-naive pass 83.82 us
+256,256,256 level-zero-selected pass 80.0955 us
+256,256,256 onemkl pass 33.094 us
+256,256,256 onednn pass 31.389 us
+512,512,512 level-zero-naive pass 442.44 us
+512,512,512 onemkl pass 100.159 us
+512,512,512 onednn pass 97.0735 us
+513,257,519 level-zero-naive pass 717.231 us
+513,257,519 level-zero-selected pass 276.236 us
+513,257,519 onemkl pass 81.8535 us
+513,257,519 onednn pass 79.491 us
+Round 2
+256,256,256 level-zero-naive pass 74.075 us
+256,256,256 level-zero-selected pass 73.618 us
+256,256,256 onemkl pass 26.3085 us
+256,256,256 onednn pass 24.376 us
+512,512,512 level-zero-naive pass 437.411 us
+512,512,512 onemkl pass 92.9805 us
+512,512,512 onednn pass 91.287 us
+513,257,519 level-zero-naive pass 724.907 us
+513,257,519 level-zero-selected pass 283.437 us
+513,257,519 onemkl pass 86.2985 us
+513,257,519 onednn pass 84.11 us
+128,128,128 level-zero-naive pass 25.811 us
+128,128,128 level-zero-selected pass 21.127 us
+128,128,128 onemkl pass 17.874 us
+128,128,128 onednn pass 16.537 us
+Round 3
+512,512,512 level-zero-naive pass 440.149 us
+512,512,512 onemkl pass 94.9755 us
+512,512,512 onednn pass 93.474 us
+513,257,519 level-zero-naive pass 789.27 us
+513,257,519 level-zero-selected pass 305.111 us
+513,257,519 onemkl pass 91.557 us
+513,257,519 onednn pass 89.1815 us
+128,128,128 level-zero-naive pass 25.806 us
+128,128,128 level-zero-selected pass 21.4835 us
+128,128,128 onemkl pass 17.764 us
+128,128,128 onednn pass 16.7255 us
+256,256,256 level-zero-naive pass 78.319 us
+256,256,256 level-zero-selected pass 82.251 us
+256,256,256 onemkl pass 34.87 us
+256,256,256 onednn pass 33.5905 us
+2026-12-09T05:17:57+01:00

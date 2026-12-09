@@ -1,0 +1,28 @@
+2026-12-09T05:17:48+01:00
+Test project /home/sirawit/Documents/practical-matmul/build-baselines
+    Start 1: cpu-core
+1/9 Test #1: cpu-core .........................   Passed    0.00 sec
+    Start 2: gpu-probe
+2/9 Test #2: gpu-probe ........................   Passed    0.06 sec
+    Start 3: gpu-vector-add
+3/9 Test #3: gpu-vector-add ...................   Passed    0.17 sec
+    Start 4: gpu-naive-smoke
+4/9 Test #4: gpu-naive-smoke ..................   Passed    0.44 sec
+    Start 5: gpu-tiled-8-smoke
+5/9 Test #5: gpu-tiled-8-smoke ................   Passed    0.63 sec
+    Start 6: gpu-tiled-16-smoke
+6/9 Test #6: gpu-tiled-16-smoke ...............   Passed    0.58 sec
+    Start 7: gpu-tiled-32-smoke
+7/9 Test #7: gpu-tiled-32-smoke ...............   Passed    0.58 sec
+    Start 8: gpu-tune-and-replay-tails
+8/9 Test #8: gpu-tune-and-replay-tails ........   Passed    1.49 sec
+    Start 9: gpu-external-baselines
+9/9 Test #9: gpu-external-baselines ...........   Passed    0.22 sec
+
+100% tests passed out of 9
+
+Label Time Summary:
+cpu    =   0.00 sec*proc (1 test)
+gpu    =   4.16 sec*proc (8 tests)
+
+Total Test time (real) =   4.17 sec

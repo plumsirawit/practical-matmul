@@ -12,7 +12,8 @@
 
 namespace gemm {
 namespace {
-constexpr std::string_view plan_version = "GEMM_PLAN_1";
+constexpr std::string_view plan_v1 = "GEMM_PLAN_1";
+constexpr std::string_view plan_v2 = "GEMM_PLAN_2";
 
 void reject(Experiment& experiment, Trial& trial, std::string_view stage,
             Deadline start, std::string_view error) {
@@ -20,11 +21,33 @@ void reject(Experiment& experiment, Trial& trial, std::string_view stage,
     experiment.log(trial, stage, elapsed_ns(start));
 }
 
-std::vector<Candidate> grid() {
+std::vector<Candidate> grid(Shape shape, bool explore) {
     std::vector<Candidate> candidates{{}};
     for (const uint32_t unroll : {1, 4})
         for (const uint32_t tile : {8, 16, 32})
             candidates.push_back(Candidate::tiled(tile, unroll));
+    if (explore) {
+        using Kernel = RegisterKernel;
+        for (const auto kernel : {Kernel::block_io_store, Kernel::block_io}) {
+            if (shape.n < 4 || shape.m < 16 || shape.p < 16) continue;
+            if (kernel == Kernel::block_io_store && shape.m % 4 == 0 && shape.p % 4 != 0) continue;
+            for (const uint32_t y : {4, 2, 8, 1})
+                for (const uint32_t k : {8, 16})
+                    for (const uint32_t rows : {8, 16, 4})
+                        for (const uint32_t cols : {2, 4, 1})
+                            candidates.push_back(Candidate::register_tile(kernel, 16, y, k, rows, cols, k));
+        }
+        for (const uint32_t y : {2, 4})
+            for (const uint32_t rows : {4, 8, 16})
+                for (const uint32_t cols : {1, 2, 4})
+                    candidates.push_back(Candidate::register_tile(Kernel::subgroup, 16, y, 16, rows, cols, 4));
+        for (const uint32_t x : {8, 16})
+            for (const uint32_t y : {2, 4, 8})
+                for (const uint32_t k : {8, 16, 32})
+                    for (const uint32_t rows : {4, 8})
+                        for (const uint32_t cols : {2, 4})
+                            candidates.push_back(Candidate::register_tile(Kernel::blocked, x, y, k, rows, cols, 4));
+    }
     return candidates;
 }
 
@@ -37,16 +60,24 @@ SavedPlan SavedPlan::load(const fs::path& path) {
     std::istringstream input(read_file(path));
     SavedPlan plan;
     std::string version, shape;
-    if (!(input >> version >> shape >> plan.candidate.group_x >> plan.candidate.group_y >>
-          plan.candidate.tile >> plan.candidate.unroll >> std::quoted(plan.device_identity) >>
-          std::quoted(plan.compiler_version) >> std::quoted(plan.target) >> std::quoted(plan.cache_key)) ||
-        version != plan_version || !(input >> std::ws).eof())
-        throw std::invalid_argument("invalid saved plan: " + path.string());
-    plan.shape = Shape::parse(shape);
-    const auto& c = plan.candidate;
-    if (c != (c.tile ? Candidate::tiled(c.tile, c.unroll) : Candidate{}) ||
+    auto invalid = [&] { return std::invalid_argument("invalid saved plan: " + path.string()); };
+    auto& c = plan.candidate;
+    if (!(input >> version >> shape >> c.group_x >> c.group_y >> c.tile >> c.unroll))
+        throw invalid();
+    if (version == plan_v2) {
+        uint32_t kernel = 0;
+        if (!(input >> kernel >> c.rows_per_item >> c.cols_per_item))
+            throw invalid();
+        c.registers = static_cast<RegisterKernel>(kernel);
+    } else if (version != plan_v1) {
+        throw invalid();
+    }
+    if (!(input >> std::quoted(plan.device_identity) >> std::quoted(plan.compiler_version) >>
+          std::quoted(plan.target) >> std::quoted(plan.cache_key)) || !(input >> std::ws).eof() ||
         plan.device_identity.empty() || plan.compiler_version.empty() || plan.target.empty() || plan.cache_key.empty())
-        throw std::invalid_argument("invalid saved plan configuration: " + path.string());
+        throw invalid();
+    plan.shape = Shape::parse(shape);
+    c.validate();
     return plan;
 }
 
@@ -58,8 +89,13 @@ void SavedPlan::save(const fs::path& path) const {
     ::close(fd);
     try {
         std::ostringstream out;
-        out << plan_version << '\n' << shape.text() << '\n' << candidate.group_x << ' '
-            << candidate.group_y << ' ' << candidate.tile << ' ' << candidate.unroll << '\n'
+        const auto& c = candidate;
+        const bool register_tile = c.registers != RegisterKernel::none;
+        out << (register_tile ? plan_v2 : plan_v1) << '\n' << shape.text() << '\n'
+            << c.group_x << ' ' << c.group_y << ' ' << c.tile << ' ' << c.unroll;
+        if (register_tile)
+            out << ' ' << static_cast<uint32_t>(c.registers) << ' ' << c.rows_per_item << ' ' << c.cols_per_item;
+        out << '\n'
             << std::quoted(device_identity) << '\n' << std::quoted(compiler_version) << '\n'
             << std::quoted(target) << '\n' << std::quoted(cache_key) << '\n';
         write_file(temporary, out.str());
@@ -74,7 +110,7 @@ void SavedPlan::save(const fs::path& path) const {
 Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const {
     const auto start = Clock::now();
     const auto deadline = start + std::chrono::seconds(settings_.budget_seconds);
-    const auto candidates = grid();
+    const auto candidates = grid(experiment.shape, settings_.explore_register_tiles);
     std::vector<Trial> trials;
     trials.reserve(candidates.size());
     std::vector<Trial*> screened;
@@ -114,7 +150,25 @@ Trial Optimizer::compile(Experiment& experiment, const fs::path& save_to) const 
             }
             experiment.log(trial, "tuning_preliminary", elapsed_ns(start));
         }
-        // Shortlist up to three tiled candidates plus the baseline; ties retain grid order.
+        if (settings_.explore_register_tiles && !screened.empty()) {
+            // Compiling many variants can bias short consecutive samples as GPU clocks change.
+            std::vector<std::vector<double>> preliminary;
+            preliminary.reserve(screened.size());
+            for (auto trial : screened) preliminary.emplace_back(std::move(trial->resident));
+            try {
+                experiment.prepare_comparison(screened, dense);
+                experiment.measure(screened, Measurement::interleaved_screen, deadline);
+            } catch (const BudgetExpired&) {
+                for (size_t i = 0; i < screened.size(); ++i) {
+                    experiment.log(*screened[i], "tuning_interleaved", elapsed_ns(start),
+                        json::object({{"deadline_interrupted_samples", "true"}}));
+                    screened[i]->resident = std::move(preliminary[i]);
+                }
+                throw;
+            }
+            for (auto trial : screened) experiment.log(*trial, "tuning_interleaved", elapsed_ns(start));
+        }
+        // Shortlist up to three optimized candidates plus the baseline; ties retain grid order.
         std::ranges::stable_sort(screened, faster);
         for (auto trial : screened)
             if (trial->candidate.tile && finalists.size() < 3) finalists.push_back(trial);

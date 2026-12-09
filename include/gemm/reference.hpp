@@ -2,9 +2,12 @@
 
 #include "gemm/common.hpp"
 
+#include <array>
+
 namespace gemm {
 struct Shape {
     uint32_t n, m, p;
+    bool operator==(const Shape&) const = default;
     std::string text() const;
     std::string json() const;
     static Shape parse(std::string_view value);
@@ -26,6 +29,8 @@ private:
 };
 
 enum class Pattern { exact, dense, zeros, identity, cancellation };
+inline constexpr std::array validation_patterns{Pattern::exact, Pattern::dense, Pattern::zeros,
+    Pattern::identity, Pattern::cancellation, Pattern::dense};
 enum class Stage : uint64_t { tuning, validation, performance, ordering };
 struct TestCase {
     std::vector<float> a, b;

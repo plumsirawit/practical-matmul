@@ -15,9 +15,10 @@ struct Settings {
     size_t host_limit = 512 * 1024 * 1024;
     size_t scratch_limit = 0;
     bool timestamps = true;
+    bool explore_register_tiles = false;
 };
 
-enum class Measurement { preliminary, ranking, final };
+enum class Measurement { preliminary, ranking, final, interleaved_screen };
 
 struct CaseResult {
     uint64_t seed{};
@@ -43,6 +44,7 @@ struct Trial {
 };
 
 double median(std::span<const double> samples);
+std::string distribution(std::span<const double> samples);
 struct Environment {
     std::string json;
     size_t available_memory{};

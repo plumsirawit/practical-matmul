@@ -128,6 +128,7 @@ int main(int argc, char** argv) {
         for (int i = 2; i < argc; ++i) {
             const std::string_view option = argv[i];
             if (option == "--help") { help = true; continue; }
+            if (option == "--explore-register-tiles") { settings.explore_register_tiles = true; continue; }
             if (option == "--skip-unavailable") { skip = true; continue; }
             if (option == "--no-timestamps") { settings.timestamps = false; continue; }
             if (i + 1 >= argc) throw std::invalid_argument("missing value for " + std::string(option));
@@ -158,9 +159,9 @@ int main(int argc, char** argv) {
         if (help) {
             std::cout << "gemm probe|smoke|selftest|bench|tune\n"
                 "Device: --device HEX_ID --uuid HEX_UUID --ocloc PATH --target OCLOC_IP --cache DIR\n"
-                "Bench: (--shape N,M,P | --suite smoke|quick|research|opt-in) --algorithm naive|tiled|best\n"
+                "Bench: (--shape N,M,P | --suite smoke|quick|research|opt-in) --algorithm naive|tiled|block_io|block_io_store|best\n"
                 "       --tile 8|16|32 --unroll 1|4   or   bench --plan PATH\n"
-                "Tune:  (--shape N,M,P | --suite NAME) --max-candidates N --budget-seconds N --save-plan PATH\n"
+                "Tune:  (--shape N,M,P | --suite NAME) --max-candidates N --budget-seconds N --save-plan PATH --explore-register-tiles\n"
                 "       --seed UINT64 --warmups N --repeats N --results PATH --no-timestamps\n"
                 "       --gpu-limit-mib N --host-limit-mib N --scratch-limit-bytes N\n";
             return 0;
@@ -181,7 +182,10 @@ int main(int argc, char** argv) {
                 if (target.empty()) target = saved->target;
             } else {
                 if (algorithm == "tiled") candidate = Candidate::tiled(tile, unroll);
-                else if (algorithm != "naive" && algorithm != "best")
+                else if (algorithm == "block_io" || algorithm == "block_io_store") {
+                    const auto kernel = algorithm == "block_io" ? RegisterKernel::block_io : RegisterKernel::block_io_store;
+                    candidate = Candidate::register_tile(kernel, 16, 4, tile, 8, 2, tile);
+                } else if (algorithm != "naive" && algorithm != "best")
                     throw std::invalid_argument("unknown algorithm " + algorithm);
             }
             if (shapes.empty()) throw std::invalid_argument("provide --shape or --suite");

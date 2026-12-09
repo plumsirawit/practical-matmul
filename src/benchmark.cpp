@@ -32,15 +32,6 @@ double percentile(const std::vector<double>& sorted, double p) {
     return sorted[index] + (sorted[std::min(index + 1, sorted.size() - 1)] - sorted[index]) *
            (position - static_cast<double>(index));
 }
-std::string distribution(std::span<const double> samples) {
-    if (samples.empty()) return "null";
-    std::vector<double> sorted(samples.begin(), samples.end());
-    std::ranges::sort(sorted);
-    return object({{"samples_ns", json::samples(samples)}, {"min_ns", number(sorted.front())},
-        {"p10_ns", number(percentile(sorted, 0.1))}, {"median_ns", number(percentile(sorted, 0.5))},
-        {"p90_ns", number(percentile(sorted, 0.9))}});
-}
-
 Sizes checked_workspace(Shape shape, const Device& device, const Settings& settings, const Environment& env, bool searching) {
     const Sizes sizes(shape);
     const auto device_bytes = sizes.device_bytes();
@@ -61,7 +52,8 @@ std::string settings_json(const Settings& settings) {
         {"repeats", to_string(settings.repeats)}, {"gpu_limit_bytes", to_string(settings.device_limit)},
         {"host_limit_bytes", to_string(settings.host_limit)}, {"scratch_limit_bytes", to_string(settings.scratch_limit)},
         {"max_candidates", to_string(settings.max_candidates)}, {"search_budget_seconds", to_string(settings.budget_seconds)},
-        {"timestamps", json::boolean(settings.timestamps)}});
+        {"timestamps", json::boolean(settings.timestamps)},
+        {"explore_register_tiles", json::boolean(settings.explore_register_tiles)}});
 }
 
 void check_deadline(Deadline deadline) {
@@ -69,10 +61,29 @@ void check_deadline(Deadline deadline) {
     if (Clock::now() >= deadline) throw BudgetExpired();
 }
 
+size_t warmup_count(const Settings& settings, Measurement mode) {
+    if (mode == Measurement::preliminary || mode == Measurement::interleaved_screen)
+        return std::min<size_t>(settings.warmups, 2);
+    return settings.warmups;
+}
+size_t sample_count(const Settings& settings, Measurement mode) {
+    if (mode == Measurement::preliminary) return std::min<size_t>(settings.repeats, 5);
+    if (mode == Measurement::interleaved_screen) return std::min<size_t>(settings.repeats, 12);
+    return settings.repeats;
+}
 void shuffle(std::span<Trial*> trials, Random& random) {
     for (size_t n = trials.size(); n > 1; --n)
         std::swap(trials[n - 1], trials[random.next() % n]);
 }
+}
+
+std::string distribution(std::span<const double> samples) {
+    if (samples.empty()) return "null";
+    std::vector<double> sorted(samples.begin(), samples.end());
+    std::ranges::sort(sorted);
+    return object({{"samples_ns", json::samples(samples)}, {"min_ns", number(sorted.front())},
+        {"p10_ns", number(percentile(sorted, 0.1))}, {"median_ns", number(percentile(sorted, 0.5))},
+        {"p90_ns", number(percentile(sorted, 0.9))}});
 }
 
 double median(std::span<const double> samples) {
@@ -167,11 +178,9 @@ void Experiment::validate(Trial& trial, const TestCase& test, Stage dataset) con
 }
 
 void Experiment::validate_final(std::span<Trial*> trials) const {
-    constexpr std::array patterns{Pattern::exact, Pattern::dense, Pattern::zeros, Pattern::identity,
-                                  Pattern::cancellation, Pattern::dense};
-    for (size_t i = 0; i < patterns.size(); ++i) {
+    for (size_t i = 0; i < validation_patterns.size(); ++i) {
         if (std::ranges::none_of(trials, [](auto trial) { return trial->passed(); })) break;
-        const auto test = reference(shape, patterns[i], case_seed(settings_.seed, Stage::validation, i));
+        const auto test = reference(shape, validation_patterns[i], case_seed(settings_.seed, Stage::validation, i));
         for (auto trial : trials) validate(*trial, test);
     }
 }
@@ -206,8 +215,8 @@ void Experiment::measure(std::span<Trial*> trials, Measurement mode, Deadline de
         if (trial->passed()) order.push_back(trial);
     if (order.empty()) return;
     Random random(case_seed(settings_.seed, Stage::ordering, static_cast<size_t>(mode)));
-    const size_t warmups = mode == Measurement::preliminary ? std::min<size_t>(settings_.warmups, 2) : settings_.warmups;
-    const size_t repeats = mode == Measurement::preliminary ? std::min<size_t>(settings_.repeats, 5) : settings_.repeats;
+    const auto warmups = warmup_count(settings_, mode);
+    const auto repeats = sample_count(settings_, mode);
     for (size_t i = 0; i < warmups; ++i) {
         shuffle(order, random);
         for (auto trial : order) {
@@ -268,6 +277,9 @@ void Experiment::log(const Trial& trial, std::string_view stage, double search_n
     std::vector<std::string> cases;
     for (const auto& result : trial.cases) cases.push_back(result.json());
     const double ns = median(trial.resident);
+    auto mode = Measurement::final;
+    if (stage == "tuning_preliminary") mode = Measurement::preliminary;
+    if (stage == "tuning_interleaved") mode = Measurement::interleaved_screen;
     const auto row = object({{"schema_version", "1"}, {"contract_version", quote("fp32-v1")},
         {"run_id", quote(run_id_)}, {"timestamp_utc", quote(utc_now())}, {"git_revision", quote(GEMM_REVISION)},
         {"source_tree_at_configure", quote(GEMM_TREE)}, {"source_sha256_at_configure", quote(GEMM_SOURCE_SHA)},
@@ -287,8 +299,8 @@ void Experiment::log(const Trial& trial, std::string_view stage, double search_n
         {"compiler_log", quote(build.build.compiler_log)}, {"module_log", quote(build.module_log)},
         {"offline_compile_ns", number(build.build.offline_ns)}, {"module_create_ns", number(build.module_ns)},
         {"plan_setup_ns", number(build.setup_ns)}, {"search_ns", number(search_ns)},
-        {"measurement_warmups", to_string(stage == "tuning_preliminary" ? std::min<size_t>(settings_.warmups, 2) : settings_.warmups)},
-        {"measurement_repeats_requested", to_string(stage == "tuning_preliminary" ? std::min<size_t>(settings_.repeats, 5) : settings_.repeats)},
+        {"measurement_warmups", to_string(warmup_count(settings_, mode))},
+        {"measurement_repeats_requested", to_string(sample_count(settings_, mode))},
         {"resident_boundary", quote("closed_list_submit_and_synchronize")},
         {"end_to_end_boundary", quote("staged_upload_then_plan_then_download_three_synchronized_submissions")},
         {"resident", distribution(trial.resident)}, {"end_to_end", distribution(trial.end_to_end)},
@@ -302,6 +314,9 @@ void Experiment::log(const Trial& trial, std::string_view stage, double search_n
     std::cout << stage << " " << shape.text() << " " << trial.candidate.algorithm()
               << " " << trial.candidate.group_x << "x" << trial.candidate.group_y;
     if (trial.candidate.tile) std::cout << " unroll=" << trial.candidate.unroll;
+    if (trial.candidate.registers != RegisterKernel::none)
+        std::cout << " k=" << trial.candidate.tile << " per-item=" << trial.candidate.rows_per_item
+                  << 'x' << trial.candidate.cols_per_item;
     if (trial.passed() && std::isfinite(ns)) std::cout << " median=" << ns / 1000 << " us";
     if (!trial.passed()) std::cout << " failed: " << trial.failure;
     std::cout << '\n';

@@ -1,0 +1,30 @@
+Xe2 static disassembly for 513,257,519; counts include all branches, not dynamic execution counts.
+oneDNN was collected using ONEDNN_JIT_DUMP=1 on the external GPU comparator.
+Decoded raw oneDNN code with iga64 -p=2 -d and Level Zero zebins with ocloc disasm -device 83951620.
+
+old 32x32 SLM tiled
+  SIMD16 FP32 mad: 0
+  SIMD32 FP32 mad: 36
+  DPAS: 0
+  SLM messages: 81
+  barrier signals: 18
+  2D block loads: 0
+  2D block stores: 0
+
+new raw Level Zero FP32
+  SIMD16 FP32 mad: 256
+  SIMD32 FP32 mad: 0
+  DPAS: 0
+  SLM messages: 0
+  barrier signals: 0
+  2D block loads: 9
+  2D block stores: 2
+
+oneDNN 3.11.3 FP32
+  SIMD16 FP32 mad: 0
+  SIMD32 FP32 mad: 1504
+  DPAS: 0
+  SLM messages: 0
+  barrier signals: 0
+  2D block loads: 0
+  2D block stores: 0

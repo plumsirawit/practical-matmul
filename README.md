@@ -55,3 +55,11 @@ The C++ compiler wrapper uses direct process arguments, captures output, and pub
 - Search time covers tuning references, candidate builds, screening, and ranking. The deadline is checked between operations, compiler subprocesses can be terminated, and already-submitted GPU work has a bounded synchronization wait. A timeout can retain a candidate that completed screening before the deadline. Required held-out verification, final measurements, and saving the plan occur after the search phase. Device loss or allocation failure stops execution.
 
 See [measured results](results/README.md) for the hardware configuration, validation results, and repeated timings.
+
+## External GPU baselines
+
+Milestone 3 adds an optional `gemm-compare` executable for Intel oneMKL and oneDNN. [Build and benchmark instructions](baselines/README.md) · [Measured comparison](results/milestone-3.md)
+
+## Register-blocking exploration
+
+The opt-in `tune --explore-register-tiles` grid adds register tiles and Intel subgroup block I/O. [Kernel analysis, matched measurements, and replay commands](results/exploration/README.md)

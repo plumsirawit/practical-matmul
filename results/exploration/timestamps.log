@@ -1,0 +1,5 @@
+2026-12-09T05:34:48+01:00
+validation 513,257,519 tiled 32x32 unroll=4 median=287.891 us
+validation 513,257,519 block_io_store 16x1 unroll=16 k=16 per-item=8x2 median=79.474 us
+validation 512,512,512 naive 16x8 median=461.857 us
+validation 512,512,512 block_io_store 16x4 unroll=16 k=16 per-item=16x1 median=90.2885 us

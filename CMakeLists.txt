@@ -9,7 +9,7 @@ find_library(IGC_LIBRARY NAMES igc libigc.so.2)
 find_library(IGC_FRONTEND_LIBRARY NAMES igdfcl libigdfcl.so.2)
 find_library(OPENCL_CLANG_LIBRARY NAMES opencl-clang)
 file(GLOB PLATFORM_SOURCES CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
-    src/*.cpp include/gemm/*.hpp kernels/*.cl)
+    src/*.cpp include/gemm/*.hpp kernels/*.cl baselines/*.cpp baselines/CMakeLists.txt)
 list(APPEND PLATFORM_SOURCES CMakeLists.txt benchmarks/shapes.csv)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${PLATFORM_SOURCES})
 foreach(source IN LISTS PLATFORM_SOURCES)
@@ -33,12 +33,15 @@ if(GIT_FOUND)
     endif()
 endif()
 
-add_executable(gemm src/main.cpp src/runtime.cpp src/compiler.cpp src/common.cpp src/reference.cpp src/plan.cpp src/benchmark.cpp src/optimizer.cpp)
-target_compile_features(gemm PRIVATE cxx_std_20)
-target_include_directories(gemm PRIVATE include "${LEVEL_ZERO_INCLUDE_DIR}")
-target_link_libraries(gemm PRIVATE "${LEVEL_ZERO_LIBRARY}")
-target_compile_options(gemm PRIVATE -Wall -Wextra -Wpedantic -ffp-contract=off)
-target_compile_definitions(gemm PRIVATE
+add_library(gemm_core STATIC src/runtime.cpp src/compiler.cpp src/common.cpp
+    src/reference.cpp src/plan.cpp src/benchmark.cpp src/optimizer.cpp)
+target_compile_features(gemm_core PUBLIC cxx_std_20)
+target_include_directories(gemm_core PUBLIC include "${LEVEL_ZERO_INCLUDE_DIR}")
+target_link_libraries(gemm_core PUBLIC "${LEVEL_ZERO_LIBRARY}")
+# Keep the reference reduction ordered with both GCC and the optional Intel host compiler.
+target_compile_options(gemm_core PRIVATE -Wall -Wextra -Wpedantic
+    -fno-fast-math -ffp-contract=off)
+target_compile_definitions(gemm_core PUBLIC
     GEMM_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
     GEMM_CACHE_DIR="${CMAKE_CURRENT_BINARY_DIR}/kernel-cache"
     GEMM_OCLOC="${OCLOC_EXECUTABLE}"
@@ -50,7 +53,16 @@ target_compile_definitions(gemm PRIVATE
     GEMM_REVISION="${GEMM_REVISION}"
     GEMM_TREE="${GEMM_TREE}"
     GEMM_BUILD_TYPE="$<CONFIG>")
+add_executable(gemm src/main.cpp)
+target_compile_options(gemm PRIVATE -Wall -Wextra -Wpedantic -ffp-contract=off)
+target_link_libraries(gemm PRIVATE gemm_core)
+
 include(CTest)
+option(GEMM_BUILD_BASELINES "Build optional oneMKL and oneDNN GPU comparisons" OFF)
+if(GEMM_BUILD_BASELINES)
+    add_subdirectory(baselines)
+endif()
+
 if(BUILD_TESTING)
     add_test(NAME cpu-core COMMAND gemm selftest)
     set_tests_properties(cpu-core PROPERTIES LABELS cpu)
@@ -64,7 +76,13 @@ if(BUILD_TESTING)
     endforeach()
     add_test(NAME gpu-tune-and-replay-tails COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/tune_replay.sh"
         "$<TARGET_FILE:gemm>" "${CMAKE_CURRENT_BINARY_DIR}")
+    add_test(NAME gpu-block-io-tails COMMAND gemm bench --algorithm block_io
+        --shape 23,32,19 --tile 8 --repeats 10 --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
+    add_test(NAME gpu-block-io-store-tails COMMAND gemm bench --algorithm block_io_store
+        --shape 17,31,19 --shape 19,17,20 --shape 20,20,20 --repeats 10
+        --results "${CMAKE_CURRENT_BINARY_DIR}/ctest.jsonl" --skip-unavailable)
     set_tests_properties(gpu-probe gpu-vector-add gpu-naive-smoke gpu-tiled-8-smoke
+        gpu-block-io-tails gpu-block-io-store-tails
         gpu-tiled-16-smoke gpu-tiled-32-smoke gpu-tune-and-replay-tails PROPERTIES
         LABELS gpu SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 45)
 endif()

@@ -1,0 +1,32 @@
+2026-12-09T05:33:56+01:00
+Round 1
+513,257,519 level-zero-naive pass 726.644 us
+513,257,519 level-zero-selected pass 99.4285 us
+513,257,519 level-zero-previous pass 314.906 us
+513,257,519 onemkl pass 89.3945 us
+513,257,519 onednn pass 87.8635 us
+512,512,512 level-zero-naive pass 438.327 us
+512,512,512 level-zero-selected pass 102.168 us
+512,512,512 onemkl pass 100.843 us
+512,512,512 onednn pass 98.7155 us
+Round 2
+512,512,512 level-zero-naive pass 437.336 us
+512,512,512 level-zero-selected pass 94.3145 us
+512,512,512 onemkl pass 95.5625 us
+512,512,512 onednn pass 93.5295 us
+513,257,519 level-zero-naive pass 709.968 us
+513,257,519 level-zero-selected pass 86.258 us
+513,257,519 level-zero-previous pass 279.7 us
+513,257,519 onemkl pass 76.839 us
+513,257,519 onednn pass 75.4495 us
+Round 3
+513,257,519 level-zero-naive pass 722.467 us
+513,257,519 level-zero-selected pass 94.989 us
+513,257,519 level-zero-previous pass 303.791 us
+513,257,519 onemkl pass 83.9465 us
+513,257,519 onednn pass 82.815 us
+512,512,512 level-zero-naive pass 429.829 us
+512,512,512 level-zero-selected pass 94.109 us
+512,512,512 onemkl pass 93.8325 us
+512,512,512 onednn pass 92.1535 us
+2026-12-09T05:34:00+01:00
