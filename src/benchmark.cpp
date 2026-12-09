@@ -1,0 +1,356 @@
+#include "gemm/benchmark.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <iostream>
+#include <sstream>
+#include <sys/utsname.h>
+#include <unistd.h>
+
+namespace gemm {
+namespace {
+using json::number;
+using json::object;
+using json::quote;
+using std::to_string;
+
+std::string sysread(const fs::path& path) {
+    std::ifstream in(path);
+    std::string text;
+    std::getline(in, text);
+    return text;
+}
+std::string text_field(const fs::path& path) {
+    const auto value = sysread(path);
+    return value.empty() ? "null" : quote(value);
+}
+
+double percentile(const std::vector<double>& sorted, double p) {
+    const double position = p * static_cast<double>(sorted.size() - 1);
+    const auto index = static_cast<size_t>(position);
+    return sorted[index] + (sorted[std::min(index + 1, sorted.size() - 1)] - sorted[index]) *
+           (position - static_cast<double>(index));
+}
+std::string distribution(std::span<const double> samples) {
+    if (samples.empty()) return "null";
+    std::vector<double> sorted(samples.begin(), samples.end());
+    std::ranges::sort(sorted);
+    return object({{"samples_ns", json::samples(samples)}, {"min_ns", number(sorted.front())},
+        {"p10_ns", number(percentile(sorted, 0.1))}, {"median_ns", number(percentile(sorted, 0.5))},
+        {"p90_ns", number(percentile(sorted, 0.9))}});
+}
+
+Sizes checked_workspace(Shape shape, const Device& device, const Settings& settings, const Environment& env, bool searching) {
+    const Sizes sizes(shape);
+    const auto device_bytes = sizes.device_bytes();
+    const auto host_bytes = add(device_bytes, add(multiply(sizes.case_bytes(), searching ? 2 : 1), multiply(shape.p, sizeof(int64_t))));
+    if (device_bytes > settings.device_limit || host_bytes > settings.host_limit)
+        throw std::invalid_argument("shape " + shape.text() + " exceeds configured GPU or host memory budget");
+    if (env.available_memory && add(device_bytes, host_bytes) > env.available_memory / 2)
+        throw std::invalid_argument("shape exceeds half of current system MemAvailable");
+    if (multiply(std::max({sizes.a, sizes.b, sizes.c}), sizeof(float)) > device.properties.maxMemAllocSize)
+        throw std::invalid_argument("shape exceeds Level Zero single allocation limit");
+    if (uint64_t{4} * shape.m > (uint64_t{1} << 24))
+        throw std::invalid_argument("reduction too long for the exact FP32 test contract");
+    return sizes;
+}
+
+std::string settings_json(const Settings& settings) {
+    return object({{"seed", quote(to_string(settings.seed))}, {"warmups", to_string(settings.warmups)},
+        {"repeats", to_string(settings.repeats)}, {"gpu_limit_bytes", to_string(settings.device_limit)},
+        {"host_limit_bytes", to_string(settings.host_limit)}, {"scratch_limit_bytes", to_string(settings.scratch_limit)},
+        {"max_candidates", to_string(settings.max_candidates)}, {"search_budget_seconds", to_string(settings.budget_seconds)},
+        {"timestamps", json::boolean(settings.timestamps)}});
+}
+
+void check_deadline(Deadline deadline) {
+    check_cancelled();
+    if (Clock::now() >= deadline) throw BudgetExpired();
+}
+
+void shuffle(std::span<Trial*> trials, Random& random) {
+    for (size_t n = trials.size(); n > 1; --n)
+        std::swap(trials[n - 1], trials[random.next() % n]);
+}
+}
+
+double median(std::span<const double> samples) {
+    if (samples.empty()) return INFINITY;
+    std::vector<double> sorted(samples.begin(), samples.end());
+    std::ranges::sort(sorted);
+    return percentile(sorted, 0.5);
+}
+
+Environment environment(uint32_t device_id) {
+    utsname system{};
+    uname(&system);
+    std::vector<std::string> power, thermal, gpu;
+    std::error_code error;
+    for (const auto& entry : fs::directory_iterator("/sys/class/power_supply", error))
+        power.push_back(object({{"supply", quote(entry.path().filename().string())},
+            {"type", text_field(entry.path() / "type")}, {"online", text_field(entry.path() / "online")},
+            {"status", text_field(entry.path() / "status")}}));
+    for (const auto& entry : fs::directory_iterator("/sys/class/thermal", error)) {
+        if (!entry.path().filename().string().starts_with("thermal_zone")) continue;
+        thermal.push_back(object({{"type", text_field(entry.path() / "type")},
+            {"temperature_millicelsius", text_field(entry.path() / "temp")}}));
+    }
+    for (const auto& entry : fs::directory_iterator("/sys/class/drm", error)) {
+        if (!entry.path().filename().string().starts_with("renderD")) continue;
+        const auto device_path = entry.path() / "device";
+        if (sysread(device_path / "vendor") != "0x8086" || sysread(device_path / "device") != "0x" + hex(device_id))
+            continue;
+        const auto freq = device_path / "tile0/gt0/freq0";
+        gpu.push_back(object({{"render_node", quote(entry.path().filename().string())},
+            {"pci_revision", text_field(device_path / "revision")}, {"profile", text_field(freq / "power_profile")},
+            {"actual_mhz", text_field(freq / "act_freq")}, {"requested_mhz", text_field(freq / "cur_freq")},
+            {"min_mhz", text_field(freq / "min_freq")}, {"max_mhz", text_field(freq / "max_freq")},
+            {"throttle_reasons", text_field(freq / "throttle/reasons")}}));
+    }
+    std::ifstream mem("/proc/meminfo");
+    size_t available = 0;
+    for (std::string line; std::getline(mem, line);) {
+        if (!line.starts_with("MemAvailable:")) continue;
+        std::istringstream values(line.substr(13));
+        size_t kib = 0;
+        if (values >> kib) available = multiply(kib, 1024);
+        break;
+    }
+    return {object({{"kernel", quote(system.release)}, {"architecture", quote(system.machine)},
+        {"loadavg", text_field("/proc/loadavg")}, {"platform_profile", text_field("/sys/firmware/acpi/platform_profile")},
+        {"power", json::array(power)}, {"thermal_zones", json::array(thermal)}, {"gpu_sysfs", json::array(gpu)},
+        {"mem_available_bytes", available ? to_string(available) : "null"}}), available};
+}
+
+Experiment::Experiment(const Runtime& runtime, const Compiler& compiler, const Settings& settings,
+                       Shape shape_, const fs::path& results, bool searching)
+    : shape(shape_), runtime_(runtime), compiler_(compiler), settings_(settings), sizes_(shape),
+      environment_(environment(runtime.device().properties.deviceId)),
+      workspace_(runtime, checked_workspace(shape, runtime.device(), settings, environment_, searching)),
+      run_id_(utc_now() + "-" + to_string(getpid()) + "-" + hex(Clock::now().time_since_epoch().count())),
+      device_json_(runtime.device().json()), settings_json_(settings_json(settings)) {
+    if (!results.empty()) {
+        if (results.has_parent_path()) fs::create_directories(results.parent_path());
+        log_.open(results, std::ios::app);
+        if (!log_) throw std::runtime_error("cannot append to " + results.string());
+    }
+}
+
+void Experiment::build(Trial& trial, Deadline deadline) const {
+    try {
+        trial.plan = std::make_unique<ExecutionPlan>(runtime_, workspace_, compiler_, shape, trial.candidate, deadline, trial.build);
+    } catch (const Cancelled& error) {
+        trial.failure = error.what();
+        throw;
+    } catch (const ZeError& error) {
+        trial.failure = error.what();
+        if (error.fatal()) throw;
+    } catch (const std::bad_alloc&) {
+        trial.failure = "host memory allocation failed";
+        throw;
+    } catch (const std::exception& error) {
+        trial.failure = error.what();
+    }
+}
+
+void Experiment::validate(Trial& trial, const TestCase& test, Stage dataset) const {
+    if (!trial.passed()) return;
+    workspace_.stage(test.a, test.b);
+    workspace_.upload(true);
+    const double ns = trial.plan->resident();
+    workspace_.download();
+    auto result = verify(test, workspace_.output());
+    trial.cases.push_back({test.seed, test.pattern, dataset, result, ns});
+    if (!result.passed)
+        trial.failure = "incorrect " + std::string(name(test.pattern)) + " output at flat index " + to_string(result.first_failure);
+}
+
+void Experiment::validate_final(std::span<Trial*> trials) const {
+    constexpr std::array patterns{Pattern::exact, Pattern::dense, Pattern::zeros, Pattern::identity,
+                                  Pattern::cancellation, Pattern::dense};
+    for (size_t i = 0; i < patterns.size(); ++i) {
+        if (std::ranges::none_of(trials, [](auto trial) { return trial->passed(); })) break;
+        const auto test = reference(shape, patterns[i], case_seed(settings_.seed, Stage::validation, i));
+        for (auto trial : trials) validate(*trial, test);
+    }
+}
+
+void Trial::clear_measurements() {
+    cases.clear();
+    resident.clear();
+    end_to_end.clear();
+    profile_host.clear();
+    profile_global.clear();
+    profile_context.clear();
+    profile_issue.clear();
+}
+
+void Experiment::prepare_comparison(std::span<Trial*> trials, const TestCase& test) const {
+    if (std::ranges::none_of(trials, [](auto trial) { return trial->passed(); })) return;
+    workspace_.stage(test.a, test.b);
+    workspace_.upload();
+}
+
+void Experiment::final_benchmark(std::span<Trial*> trials) const {
+    validate_final(trials);
+    if (std::ranges::none_of(trials, [](auto trial) { return trial->passed(); })) return;
+    const auto performance = reference(shape, Pattern::dense, case_seed(settings_.seed, Stage::performance, 0));
+    for (auto trial : trials) validate(*trial, performance, Stage::performance);
+    measure(trials, Measurement::final);
+}
+
+void Experiment::measure(std::span<Trial*> trials, Measurement mode, Deadline deadline) const {
+    std::vector<Trial*> order;
+    for (auto trial : trials)
+        if (trial->passed()) order.push_back(trial);
+    if (order.empty()) return;
+    Random random(case_seed(settings_.seed, Stage::ordering, static_cast<size_t>(mode)));
+    const size_t warmups = mode == Measurement::preliminary ? std::min<size_t>(settings_.warmups, 2) : settings_.warmups;
+    const size_t repeats = mode == Measurement::preliminary ? std::min<size_t>(settings_.repeats, 5) : settings_.repeats;
+    for (size_t i = 0; i < warmups; ++i) {
+        shuffle(order, random);
+        for (auto trial : order) {
+            check_deadline(deadline);
+            trial->plan->resident();
+        }
+    }
+    for (size_t i = 0; i < repeats; ++i) {
+        shuffle(order, random);
+        for (auto trial : order) {
+            check_deadline(deadline);
+            trial->resident.push_back(trial->plan->resident());
+        }
+    }
+    if (mode != Measurement::final) return;
+
+    for (size_t i = 0; i < warmups; ++i) {
+        shuffle(order, random);
+        for (auto trial : order) trial->plan->end_to_end();
+    }
+    for (size_t i = 0; i < repeats; ++i) {
+        shuffle(order, random);
+        for (auto trial : order) trial->end_to_end.push_back(trial->plan->end_to_end());
+    }
+    if (!settings_.timestamps) return;
+    for (auto trial : order) {
+        if (!runtime_.device().timer_hz || !runtime_.device().properties.kernelTimestampValidBits) {
+            trial->profile_issue = "device reports no kernel timestamp capability";
+            continue;
+        }
+        try {
+            for (const auto sample : trial->plan->profile(repeats)) {
+                trial->profile_host.push_back(sample.host_ns);
+                trial->profile_global.push_back(sample.global_ns);
+                trial->profile_context.push_back(sample.context_ns);
+                if (!(sample.global_ns > 0 && sample.context_ns > 0 &&
+                      sample.global_ns <= sample.host_ns && sample.context_ns <= sample.host_ns))
+                    trial->profile_issue = "profile sample outside host-duration sanity bounds";
+            }
+        } catch (const ZeError& error) {
+            if (error.fatal()) throw;
+            trial->profile_issue = error.what();
+        }
+    }
+}
+
+std::string CaseResult::json() const {
+    return object({{"seed", quote(to_string(seed))}, {"pattern", quote(name(pattern))},
+        {"dataset", quote(dataset == Stage::tuning ? "tuning" : dataset == Stage::performance ? "performance" : "held_out")},
+        {"passed", json::boolean(correctness.passed)}, {"failure_count", to_string(correctness.failures)}, {"nonfinite_count", to_string(correctness.nonfinite)},
+        {"first_failure", correctness.passed ? "null" : to_string(correctness.first_failure)},
+        {"max_absolute", number(correctness.max_absolute)}, {"max_scaled", number(correctness.max_scaled)},
+        {"resident_ns", number(resident_ns)}});
+}
+
+void Experiment::log(const Trial& trial, std::string_view stage, double search_ns, std::string selection) const {
+    const auto& build = trial.build;
+    std::vector<std::string> cases;
+    for (const auto& result : trial.cases) cases.push_back(result.json());
+    const double ns = median(trial.resident);
+    const auto row = object({{"schema_version", "1"}, {"contract_version", quote("fp32-v1")},
+        {"run_id", quote(run_id_)}, {"timestamp_utc", quote(utc_now())}, {"git_revision", quote(GEMM_REVISION)},
+        {"source_tree_at_configure", quote(GEMM_TREE)}, {"source_sha256_at_configure", quote(GEMM_SOURCE_SHA)},
+        {"build_type", quote(GEMM_BUILD_TYPE)}, {"cxx_version", quote(__VERSION__)},
+        {"shape_nmp", shape.json()}, {"dtype", quote("fp32")}, {"layout", quote("contiguous_row_major_ab")},
+        {"device", device_json_}, {"environment", environment_.json}, {"settings", settings_json_},
+        {"candidate", trial.candidate.json()}, {"stage", quote(stage)}, {"selection", selection}, {"passed", json::boolean(trial.passed())},
+        {"verification", json::array(cases)}, {"failure", trial.failure.empty() ? "null" : quote(trial.failure)},
+        {"memory_mode", quote("device_buffers_pinned_host_copies")},
+        {"peak_requested_level_zero_bytes", to_string(multiply(2, sizes_.device_bytes()))},
+        {"device_buffer_bytes", to_string(sizes_.device_bytes())}, {"host_staging_bytes", to_string(sizes_.device_bytes())},
+        {"global_scratch_bytes", "0"}, {"requested_slm_bytes_per_group", to_string(trial.candidate.slm())},
+        {"compiled_slm_bytes", to_string(build.local_bytes)}, {"compiled_private_bytes", to_string(build.private_bytes)},
+        {"compiled_spill_bytes", to_string(build.spill_bytes)}, {"compiled_max_group_size", to_string(build.kernel_group_limit)}, {"compiler", quote(compiler_.version())},
+        {"toolchain_files", compiler_.toolchain()}, {"module_format", quote("native-zebin")}, {"cache_key", quote(build.build.key)},
+        {"compiler_flags", quote(build.build.flags)}, {"cache_hit", json::boolean(build.build.cache_hit)},
+        {"compiler_log", quote(build.build.compiler_log)}, {"module_log", quote(build.module_log)},
+        {"offline_compile_ns", number(build.build.offline_ns)}, {"module_create_ns", number(build.module_ns)},
+        {"plan_setup_ns", number(build.setup_ns)}, {"search_ns", number(search_ns)},
+        {"measurement_warmups", to_string(stage == "tuning_preliminary" ? std::min<size_t>(settings_.warmups, 2) : settings_.warmups)},
+        {"measurement_repeats_requested", to_string(stage == "tuning_preliminary" ? std::min<size_t>(settings_.repeats, 5) : settings_.repeats)},
+        {"resident_boundary", quote("closed_list_submit_and_synchronize")},
+        {"end_to_end_boundary", quote("staged_upload_then_plan_then_download_three_synchronized_submissions")},
+        {"resident", distribution(trial.resident)}, {"end_to_end", distribution(trial.end_to_end)},
+        {"profiled_host", distribution(trial.profile_host)}, {"kernel_global", distribution(trial.profile_global)},
+        {"kernel_context", distribution(trial.profile_context)}, {"profile_issue", quote(trial.profile_issue)},
+        {"effective_gflops", std::isfinite(ns) ? number(2.0 * shape.n * shape.m * shape.p / ns) : "null"}});
+    if (log_.is_open()) {
+        log_ << row << std::endl;
+        if (!log_) throw std::runtime_error("failed to append experiment record");
+    }
+    std::cout << stage << " " << shape.text() << " " << trial.candidate.algorithm()
+              << " " << trial.candidate.group_x << "x" << trial.candidate.group_y;
+    if (trial.candidate.tile) std::cout << " unroll=" << trial.candidate.unroll;
+    if (trial.passed() && std::isfinite(ns)) std::cout << " median=" << ns / 1000 << " us";
+    if (!trial.passed()) std::cout << " failed: " << trial.failure;
+    std::cout << '\n';
+}
+
+bool Experiment::bench(Candidate candidate, std::string_view required_cache_key) {
+    Trial trial(candidate);
+    std::array trials{&trial};
+    try {
+        build(trial);
+        if (trial.passed() && !required_cache_key.empty() && trial.build.build.key != required_cache_key)
+            throw std::runtime_error("saved plan cache key differs; source, compiler, flags, or device changed");
+        final_benchmark(trials);
+    } catch (const std::exception& error) {
+        trial.failure = error.what();
+        log(trial, "validation");
+        throw;
+    }
+    log(trial, "validation");
+    return trial.passed();
+}
+
+std::vector<Shape> suite(std::string_view wanted) {
+    std::ifstream in(fs::path(GEMM_SOURCE_DIR) / "benchmarks/shapes.csv");
+    std::vector<Shape> shapes;
+    std::string line;
+    if (!std::getline(in, line) || line != "suite,n,m,p") throw std::runtime_error("invalid workload suite CSV");
+    while (std::getline(in, line)) {
+        const auto comma = line.find(',');
+        if (std::string_view(line).substr(0, comma) == wanted) shapes.push_back(Shape::parse(line.substr(comma + 1)));
+    }
+    if (shapes.empty()) throw std::invalid_argument("unknown suite: " + std::string(wanted));
+    return shapes;
+}
+
+void reference_selftest() {
+    const auto seed = case_seed(0, Stage::tuning, 0);
+    if (seed != 0xe220a8397b1dcdafULL || seed == case_seed(0, Stage::validation, 0))
+        throw std::runtime_error("seed test failed");
+    const auto test = reference({3, 5, 7}, Pattern::exact, seed);
+    std::vector<float> output(test.expected.begin(), test.expected.end());
+    if (!verify(test, output).passed) throw std::runtime_error("exact verifier rejected reference");
+    output.back() = NAN;
+    if (verify(test, output).passed) throw std::runtime_error("exact verifier accepted poison");
+    const auto identity = reference({3, 5, 7}, Pattern::identity, seed);
+    output.assign(identity.b.begin(), identity.b.begin() + 21);
+    if (!verify(identity, output).passed) throw std::runtime_error("rectangular identity reference test failed");
+    output[0] += 0.01f;
+    if (verify(identity, output).passed) throw std::runtime_error("FP32 verifier accepted a large error");
+    if (median(std::array{5.0, 1.0, 3.0, 2.0}) != 2.5) throw std::runtime_error("median test failed");
+}
+}

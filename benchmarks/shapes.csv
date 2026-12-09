@@ -1,0 +1,17 @@
+suite,n,m,p
+smoke,1,1,1
+smoke,3,5,7
+smoke,17,31,19
+smoke,64,64,64
+quick,128,128,128
+quick,256,256,256
+quick,512,512,512
+quick,513,257,519
+research,1024,1024,1024
+research,2048,2048,2048
+research,4096,4096,4096
+research,4096,256,4096
+research,128,4096,4096
+research,1,4096,4096
+research,1000,1300,1700
+opt-in,8192,8192,8192

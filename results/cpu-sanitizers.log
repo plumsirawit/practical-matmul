@@ -1,0 +1,29 @@
+Test project /home/sirawit/Documents/practical-matmul/build-sanitized
+    Start 1: cpu-core
+1/1 Test #1: cpu-core .........................***Failed    0.01 sec
+==7==LeakSanitizer has encountered a fatal error.
+==7==HINT: For debugging, try setting environment variable LSAN_OPTIONS=verbosity=1:log_threads=1
+==7==HINT: LeakSanitizer does not work under ptrace (strace, gdb, etc)
+
+
+0% tests passed, 1 tests failed out of 1
+
+Label Time Summary:
+cpu    =   0.01 sec*proc (1 test)
+
+Total Test time (real) =   0.01 sec
+
+The following tests FAILED:
+	  1 - cpu-core (Failed)                                 cpu
+Errors while running CTest
+Workspace sandbox prevented LeakSanitizer from scanning the process. Rerunning with ASan and UBSan enabled and leak scanning disabled.
+Test project /home/sirawit/Documents/practical-matmul/build-sanitized
+    Start 1: cpu-core
+1/1 Test #1: cpu-core .........................   Passed    0.01 sec
+
+100% tests passed out of 1
+
+Label Time Summary:
+cpu    =   0.01 sec*proc (1 test)
+
+Total Test time (real) =   0.01 sec

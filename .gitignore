@@ -1,0 +1,3 @@
+/build*/
+/.gemm-cache/
+/results/*.bin

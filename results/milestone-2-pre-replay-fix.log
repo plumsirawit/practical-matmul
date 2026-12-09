@@ -1,0 +1,182 @@
+2026-12-09T04:48:10+01:00
+7.3.7-2-cachyos
+level-zero-loader 1.34.0-1
+level-zero-headers 1.34.0-1
+intel-compute-runtime 26.40.40196.8-1.1
+intel-graphics-compiler 1:2.42.6-1.1
+{"name":"Intel(R) Arc(TM) Graphics","pci_id":"8086:64a0","uuid":"8680a064040000000002000000000000","driver_uuid":"049d03013f79ef180000000000000000","device_flags":9,"ip_version":83951620,"integrated":true,"core_clock_mhz":1950,"slices":2,"subslices_per_slice":4,"eus_per_subslice":8,"threads_per_eu":8,"eu_simd_width":16,"api":"1.18","driver_version":17014020,"native_kernel_uuid":"00000000000000000000000000000000","spirv_version":"1.5","module_flags":15,"fp16_flags":63,"fp32_flags":127,"fp64_flags":127,"max_kernel_argument_bytes":2048,"max_allocation_bytes":30641008640,"memory_heaps":[{"name":"DDR","total_bytes":30641008640,"clock_mhz":0,"bus_width_bits":64,"flags":0}],"memory_access":{"host":3,"device":3,"shared_single_device":3,"shared_system":0},"max_group_size":1024,"max_group_xyz":[1024,1024,1024],"max_group_count_xyz":[4294967295,4294967295,4294967295],"local_memory_bytes":131072,"subgroup_sizes":[16,32],"compute_queue_ordinal":0,"compute_queue_index":0,"queue_groups":[{"ordinal":0,"flags":7,"count":1,"max_fill_pattern_bytes":18446744073709551615},{"ordinal":1,"flags":2,"count":1,"max_fill_pattern_bytes":1}],"timestamp_hz":19200000,"timestamp_valid_bits":64,"kernel_timestamp_valid_bits":64}
+{"test":"vector_add","status":"pass","count":1009,"cache_key":"89d58db9364d687c","cache_hit":false,"offline_ns":101572888,"ocloc_version":"26.40.40196","flags":"-device 83951620 -64 --format zebin -exclude_ir -output_no_suffix -options -cl-std=CL1.2","compiler_log":"Build succeeded.\u000a","module_log":"","timestamps":{"host_ns":[103959,12085,12019],"kernel_global_ns":[3020.8333333333335,2083.3333333333335,2083.3333333333335],"kernel_context_ns":[3020.8333333333335,2083.3333333333335,2083.3333333333335]}}
+Test project /home/sirawit/Documents/practical-matmul/build
+    Start 1: cpu-core
+1/8 Test #1: cpu-core .........................   Passed    0.00 sec
+    Start 2: gpu-probe
+2/8 Test #2: gpu-probe ........................   Passed    0.04 sec
+    Start 3: gpu-vector-add
+3/8 Test #3: gpu-vector-add ...................   Passed    0.05 sec
+    Start 4: gpu-naive-smoke
+4/8 Test #4: gpu-naive-smoke ..................   Passed    0.59 sec
+    Start 5: gpu-tiled-8-smoke
+5/8 Test #5: gpu-tiled-8-smoke ................   Passed    0.65 sec
+    Start 6: gpu-tiled-16-smoke
+6/8 Test #6: gpu-tiled-16-smoke ...............   Passed    0.68 sec
+    Start 7: gpu-tiled-32-smoke
+7/8 Test #7: gpu-tiled-32-smoke ...............   Passed    0.62 sec
+    Start 8: gpu-tune-tails
+8/8 Test #8: gpu-tune-tails ...................   Passed    1.50 sec
+
+100% tests passed out of 8
+
+Label Time Summary:
+cpu    =   0.00 sec*proc (1 test)
+gpu    =   4.13 sec*proc (7 tests)
+
+Total Test time (real) =   4.13 sec
+validation 128,128,128 tiled 8x8 unroll=4 median=30.481 us
+validation 256,256,256 tiled 8x8 unroll=4 median=125.074 us
+validation 512,512,512 tiled 8x8 unroll=4 median=764.229 us
+validation 513,257,519 tiled 8x8 unroll=4 median=684.4 us
+validation 128,128,128 tiled 16x16 unroll=4 median=25.756 us
+validation 256,256,256 tiled 16x16 unroll=4 median=99.7665 us
+validation 512,512,512 tiled 16x16 unroll=4 median=638.857 us
+validation 513,257,519 tiled 16x16 unroll=4 median=355.142 us
+validation 128,128,128 tiled 32x32 unroll=4 median=23.0435 us
+validation 256,256,256 tiled 32x32 unroll=4 median=96.7465 us
+validation 512,512,512 tiled 32x32 unroll=4 median=446.106 us
+validation 513,257,519 tiled 32x32 unroll=4 median=293.59 us
+tuning_preliminary 128,128,128 naive 16x8 median=29.61 us
+tuning_preliminary 128,128,128 tiled 8x8 unroll=1 median=41.646 us
+tuning_preliminary 128,128,128 tiled 16x16 unroll=1 median=33.644 us
+tuning_preliminary 128,128,128 tiled 32x32 unroll=1 median=30.803 us
+tuning_preliminary 128,128,128 tiled 8x8 unroll=4 median=33.836 us
+tuning_preliminary 128,128,128 tiled 16x16 unroll=4 median=29.858 us
+tuning_preliminary 128,128,128 tiled 32x32 unroll=4 median=25.988 us
+tuning_ranking 128,128,128 tiled 32x32 unroll=4 median=25.9795 us
+tuning_ranking 128,128,128 tiled 16x16 unroll=4 median=30.119 us
+tuning_ranking 128,128,128 tiled 32x32 unroll=1 median=29.9795 us
+tuning_ranking 128,128,128 naive 16x8 median=30.196 us
+validation 128,128,128 tiled 32x32 unroll=4 median=26.073 us
+validation 128,128,128 tiled 32x32 unroll=1 median=30.187 us
+validation 128,128,128 tiled 16x16 unroll=4 median=30.249 us
+validation 128,128,128 naive 16x8 median=30.1645 us
+selection 128,128,128 tiled 32x32 unroll=4 median=26.073 us
+saved results/plans/128,128,128-2026-12-09T03:48:18Z-2513954-10d4be938e095.plan
+tuning_preliminary 256,256,256 naive 16x8 median=73.853 us
+tuning_preliminary 256,256,256 tiled 8x8 unroll=1 median=170.953 us
+tuning_preliminary 256,256,256 tiled 16x16 unroll=1 median=161.279 us
+tuning_preliminary 256,256,256 tiled 32x32 unroll=1 median=133.086 us
+tuning_preliminary 256,256,256 tiled 8x8 unroll=4 median=156.307 us
+tuning_preliminary 256,256,256 tiled 16x16 unroll=4 median=128.98 us
+tuning_preliminary 256,256,256 tiled 32x32 unroll=4 median=89.048 us
+tuning_ranking 256,256,256 tiled 32x32 unroll=4 median=89.306 us
+tuning_ranking 256,256,256 tiled 16x16 unroll=4 median=128.923 us
+tuning_ranking 256,256,256 tiled 32x32 unroll=1 median=140.748 us
+tuning_ranking 256,256,256 naive 16x8 median=97.0275 us
+validation 256,256,256 tiled 32x32 unroll=4 median=76.51 us
+validation 256,256,256 naive 16x8 median=75.937 us
+validation 256,256,256 tiled 16x16 unroll=4 median=100.387 us
+validation 256,256,256 tiled 32x32 unroll=1 median=111.063 us
+selection 256,256,256 tiled 32x32 unroll=4 median=76.51 us
+saved results/plans/256,256,256-2026-12-09T03:48:19Z-2513954-10d4c1db59842.plan
+tuning_preliminary 512,512,512 naive 16x8 median=513.141 us
+tuning_preliminary 512,512,512 tiled 8x8 unroll=1 median=2025.09 us
+tuning_preliminary 512,512,512 tiled 16x16 unroll=1 median=1065.42 us
+tuning_preliminary 512,512,512 tiled 32x32 unroll=1 median=958.565 us
+tuning_preliminary 512,512,512 tiled 8x8 unroll=4 median=958.13 us
+tuning_preliminary 512,512,512 tiled 16x16 unroll=4 median=827.957 us
+tuning_preliminary 512,512,512 tiled 32x32 unroll=4 median=534.186 us
+tuning_ranking 512,512,512 tiled 32x32 unroll=4 median=471.028 us
+tuning_ranking 512,512,512 tiled 16x16 unroll=4 median=634.057 us
+tuning_ranking 512,512,512 tiled 8x8 unroll=4 median=768.146 us
+tuning_ranking 512,512,512 naive 16x8 median=467.03 us
+validation 512,512,512 naive 16x8 median=464.401 us
+validation 512,512,512 tiled 32x32 unroll=4 median=473.346 us
+validation 512,512,512 tiled 16x16 unroll=4 median=631.038 us
+validation 512,512,512 tiled 8x8 unroll=4 median=767.366 us
+selection 512,512,512 naive 16x8 median=464.401 us
+saved results/plans/512,512,512-2026-12-09T03:48:20Z-2513954-10d4c5ca7ba3c.plan
+tuning_preliminary 513,257,519 naive 16x8 median=929.28 us
+tuning_preliminary 513,257,519 tiled 8x8 unroll=1 median=786.519 us
+tuning_preliminary 513,257,519 tiled 16x16 unroll=1 median=828.938 us
+tuning_preliminary 513,257,519 tiled 32x32 unroll=1 median=817.952 us
+tuning_preliminary 513,257,519 tiled 8x8 unroll=4 median=1271.54 us
+tuning_preliminary 513,257,519 tiled 16x16 unroll=4 median=716.79 us
+tuning_preliminary 513,257,519 tiled 32x32 unroll=4 median=536.154 us
+tuning_ranking 513,257,519 tiled 32x32 unroll=4 median=304.013 us
+tuning_ranking 513,257,519 tiled 16x16 unroll=4 median=351.931 us
+tuning_ranking 513,257,519 tiled 8x8 unroll=1 median=550.557 us
+tuning_ranking 513,257,519 naive 16x8 median=738.283 us
+validation 513,257,519 tiled 32x32 unroll=4 median=311.169 us
+validation 513,257,519 tiled 16x16 unroll=4 median=358.579 us
+validation 513,257,519 tiled 8x8 unroll=1 median=556.475 us
+validation 513,257,519 naive 16x8 median=745.12 us
+selection 513,257,519 tiled 32x32 unroll=4 median=311.169 us
+saved results/plans/513,257,519-2026-12-09T03:48:22Z-2513954-10d4cc4383ee0.plan
+tuning_preliminary 128,128,128 naive 16x8 median=29.706 us
+tuning_preliminary 128,128,128 tiled 8x8 unroll=1 median=58.823 us
+tuning_preliminary 128,128,128 tiled 16x16 unroll=1 median=49.884 us
+tuning_preliminary 128,128,128 tiled 32x32 unroll=1 median=37.633 us
+tuning_preliminary 128,128,128 tiled 8x8 unroll=4 median=52.902 us
+tuning_preliminary 128,128,128 tiled 16x16 unroll=4 median=37.708 us
+tuning_preliminary 128,128,128 tiled 32x32 unroll=4 median=26.564 us
+tuning_ranking 128,128,128 tiled 32x32 unroll=4 median=26.798 us
+tuning_ranking 128,128,128 tiled 32x32 unroll=1 median=34.882 us
+tuning_ranking 128,128,128 tiled 16x16 unroll=4 median=34.9835 us
+tuning_ranking 128,128,128 naive 16x8 median=34.7115 us
+validation 128,128,128 tiled 32x32 unroll=4 median=26.685 us
+validation 128,128,128 naive 16x8 median=34.3725 us
+validation 128,128,128 tiled 32x32 unroll=1 median=34.4055 us
+validation 128,128,128 tiled 16x16 unroll=4 median=34.625 us
+selection 128,128,128 tiled 32x32 unroll=4 median=26.685 us
+saved results/plans/128,128,128-2026-12-09T03:48:23Z-2514085-10d4d1debb2b5.plan
+tuning_preliminary 256,256,256 naive 16x8 median=85.595 us
+tuning_preliminary 256,256,256 tiled 8x8 unroll=1 median=185.812 us
+tuning_preliminary 256,256,256 tiled 16x16 unroll=1 median=171.362 us
+tuning_preliminary 256,256,256 tiled 32x32 unroll=1 median=146.233 us
+tuning_preliminary 256,256,256 tiled 8x8 unroll=4 median=186.637 us
+tuning_preliminary 256,256,256 tiled 16x16 unroll=4 median=154.435 us
+tuning_preliminary 256,256,256 tiled 32x32 unroll=4 median=94.253 us
+tuning_ranking 256,256,256 tiled 32x32 unroll=4 median=104.45 us
+tuning_ranking 256,256,256 tiled 32x32 unroll=1 median=167.071 us
+tuning_ranking 256,256,256 tiled 16x16 unroll=4 median=152.695 us
+tuning_ranking 256,256,256 naive 16x8 median=113.757 us
+validation 256,256,256 tiled 32x32 unroll=4 median=69.982 us
+validation 256,256,256 naive 16x8 median=70.436 us
+validation 256,256,256 tiled 16x16 unroll=4 median=92.3665 us
+validation 256,256,256 tiled 32x32 unroll=1 median=102.785 us
+selection 256,256,256 tiled 32x32 unroll=4 median=69.982 us
+saved results/plans/256,256,256-2026-12-09T03:48:24Z-2514085-10d4d5ad8de4b.plan
+tuning_preliminary 512,512,512 naive 16x8 median=576.819 us
+tuning_preliminary 512,512,512 tiled 8x8 unroll=1 median=2306.41 us
+tuning_preliminary 512,512,512 tiled 16x16 unroll=1 median=1086.13 us
+tuning_preliminary 512,512,512 tiled 32x32 unroll=1 median=931.463 us
+tuning_preliminary 512,512,512 tiled 8x8 unroll=4 median=1067 us
+tuning_preliminary 512,512,512 tiled 16x16 unroll=4 median=839.313 us
+tuning_preliminary 512,512,512 tiled 32x32 unroll=4 median=539.478 us
+tuning_ranking 512,512,512 tiled 32x32 unroll=4 median=522.77 us
+tuning_ranking 512,512,512 tiled 16x16 unroll=4 median=649.143 us
+tuning_ranking 512,512,512 tiled 32x32 unroll=1 median=761.571 us
+tuning_ranking 512,512,512 naive 16x8 median=469.663 us
+validation 512,512,512 naive 16x8 median=467.101 us
+validation 512,512,512 tiled 32x32 unroll=4 median=518.638 us
+validation 512,512,512 tiled 16x16 unroll=4 median=637.404 us
+validation 512,512,512 tiled 32x32 unroll=1 median=755.624 us
+selection 512,512,512 naive 16x8 median=467.101 us
+saved results/plans/512,512,512-2026-12-09T03:48:26Z-2514085-10d4d9fa7dfaf.plan
+tuning_preliminary 513,257,519 naive 16x8 median=878.323 us
+tuning_preliminary 513,257,519 tiled 8x8 unroll=1 median=697.842 us
+tuning_preliminary 513,257,519 tiled 16x16 unroll=1 median=707.385 us
+tuning_preliminary 513,257,519 tiled 32x32 unroll=1 median=746.587 us
+tuning_preliminary 513,257,519 tiled 8x8 unroll=4 median=1279.29 us
+tuning_preliminary 513,257,519 tiled 16x16 unroll=4 median=567.2 us
+tuning_preliminary 513,257,519 tiled 32x32 unroll=4 median=432.114 us
+tuning_ranking 513,257,519 tiled 32x32 unroll=4 median=333.64 us
+tuning_ranking 513,257,519 tiled 16x16 unroll=4 median=355.275 us
+tuning_ranking 513,257,519 tiled 8x8 unroll=1 median=557.875 us
+tuning_ranking 513,257,519 naive 16x8 median=746.098 us
+validation 513,257,519 tiled 32x32 unroll=4 median=324.84 us
+validation 513,257,519 tiled 16x16 unroll=4 median=352.75 us
+validation 513,257,519 tiled 8x8 unroll=1 median=552.994 us
+validation 513,257,519 naive 16x8 median=740.391 us
+selection 513,257,519 tiled 32x32 unroll=4 median=324.84 us
+saved results/plans/513,257,519-2026-12-09T03:48:27Z-2514085-10d4e10550115.plan
+error: saved plan requires the original device, driver, compiler and target

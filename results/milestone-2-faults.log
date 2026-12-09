@@ -1,0 +1,47 @@
+2026-12-09T04:50:09+01:00
+#!/bin/bash
+set -euo pipefail
+src=
+next_is_source=0
+for arg in "$@"; do
+    if [[ $next_is_source == 1 ]]; then src=$arg; next_is_source=0; fi
+    if [[ $arg == -file ]]; then next_is_source=1; fi
+    case "$arg" in
+        *-DTILE=8U*)
+            if [[ ${GEMM_FAULT_MODE:-} == timeout ]]; then
+                echo 'injected compiler delay'
+                sleep 5
+            else
+                echo 'injected compiler failure'
+                exit 42
+            fi
+            ;;
+        *-DTILE=16U*)
+            sed -i 's/if (row < DIM_N \&\& col < DIM_P)/if (row < DIM_N \&\& col < DIM_P \&\& (row || col))/' "$src"
+            ;;
+    esac
+done
+exec /usr/bin/ocloc "$@"
+tuning_preliminary 17,31,19 naive 16x8 median=11.916 us
+tuning_preliminary 17,31,19 tiled 8x8 unroll=1 failed: ocloc compile exited 42: injected compiler failure
+
+tuning_preliminary 17,31,19 tiled 16x16 unroll=1 failed: incorrect signed_small_integers output at flat index 0
+tuning_ranking 17,31,19 naive 16x8 median=14.0405 us
+validation 17,31,19 naive 16x8 median=13.873 us
+selection 17,31,19 naive 16x8 median=13.873 us
+saved results/plans/17,31,19-2026-12-09T03:50:09Z-2515687-10d65ae48c3fc.plan (verified naive fallback)
+tuning_preliminary 17,31,19 naive 16x8 median=13.956 us
+tuning_preliminary 17,31,19 tiled 8x8 unroll=1 failed: search deadline reached
+validation 17,31,19 naive 16x8 median=26.858 us
+selection 17,31,19 naive 16x8 median=26.858 us
+saved results/plans/17,31,19-2026-12-09T03:50:09Z-2515702-10d65c3e118d0.plan (verified naive fallback) (search budget reached)
+Test project /home/sirawit/Documents/practical-matmul/build-sanitized
+    Start 1: cpu-core
+1/1 Test #1: cpu-core .........................   Passed    0.01 sec
+
+100% tests passed out of 1
+
+Label Time Summary:
+cpu    =   0.01 sec*proc (1 test)
+
+Total Test time (real) =   0.01 sec

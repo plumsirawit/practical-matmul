@@ -1,0 +1,32 @@
+Test project /home/sirawit/Documents/practical-matmul/build
+    Start 2: gpu-probe
+1/7 Test #2: gpu-probe ........................***Skipped   0.00 sec
+    Start 3: gpu-vector-add
+2/7 Test #3: gpu-vector-add ...................***Skipped   0.00 sec
+    Start 4: gpu-naive-smoke
+3/7 Test #4: gpu-naive-smoke ..................***Skipped   0.00 sec
+    Start 5: gpu-tiled-8-smoke
+4/7 Test #5: gpu-tiled-8-smoke ................***Skipped   0.00 sec
+    Start 6: gpu-tiled-16-smoke
+5/7 Test #6: gpu-tiled-16-smoke ...............***Skipped   0.00 sec
+    Start 7: gpu-tiled-32-smoke
+6/7 Test #7: gpu-tiled-32-smoke ...............***Skipped   0.00 sec
+    Start 8: gpu-tune-tails
+7/7 Test #8: gpu-tune-tails ...................***Skipped   0.00 sec
+
+100% tests passed out of 7
+
+Label Time Summary:
+gpu    =   0.03 sec*proc (7 tests)
+
+Total Test time (real) =   0.03 sec
+
+The following tests did not run:
+	  2 - gpu-probe (Skipped)
+	  3 - gpu-vector-add (Skipped)
+	  4 - gpu-naive-smoke (Skipped)
+	  5 - gpu-tiled-8-smoke (Skipped)
+	  6 - gpu-tiled-16-smoke (Skipped)
+	  7 - gpu-tiled-32-smoke (Skipped)
+	  8 - gpu-tune-tails (Skipped)
+error: zeInit(GPU_ONLY): ZE_RESULT_ERROR_UNINITIALIZED; check Intel driver and /dev/dri/renderD* access

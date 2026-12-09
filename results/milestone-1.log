@@ -1,0 +1,32 @@
+2026-12-09T04:42:07+01:00
+Test project /home/sirawit/Documents/practical-matmul/build
+    Start 1: cpu-core
+1/3 Test #1: cpu-core .........................   Passed    0.00 sec
+    Start 2: gpu-probe
+2/3 Test #2: gpu-probe ........................   Passed    0.05 sec
+    Start 3: gpu-vector-add
+3/3 Test #3: gpu-vector-add ...................   Passed    0.16 sec
+
+100% tests passed out of 3
+
+Label Time Summary:
+cpu    =   0.00 sec*proc (1 test)
+gpu    =   0.21 sec*proc (2 tests)
+
+Total Test time (real) =   0.21 sec
+validation 1,1,1 naive 16x8 median=13.749 us
+validation 3,5,7 naive 16x8 median=12.9995 us
+validation 17,31,19 naive 16x8 median=16.744 us
+validation 64,64,64 naive 16x8 median=17.3135 us
+validation 128,128,128 naive 16x8 median=37.9225 us
+validation 256,256,256 naive 16x8 median=108.517 us
+validation 512,512,512 naive 16x8 median=487.514 us
+validation 513,257,519 naive 16x8 median=736.976 us
+error: shape 512,512,512 exceeds configured GPU or host memory budget
+error: ocloc --version failed (1): false (GNU coreutils) 9.12
+Copyright (C) 2026 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.
+This is free software: you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+
+Written by Jim Meyering.

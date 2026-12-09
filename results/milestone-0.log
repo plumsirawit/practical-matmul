@@ -1,0 +1,55 @@
+2026-12-09T04:37:04+01:00
+7.3.7-2-cachyos
+00:02.0 VGA compatible controller [0300]: Intel Corporation Core Ultra 200V Series Processors Arc Graphics 130V/140V GPU [8086:64a0] (rev 04)
+	Subsystem: Lenovo Device [17aa:2339]
+	Kernel driver in use: xe
+	Kernel modules: xe
+crw-rw-rw- 1 root render 226, 128 Dec  4 14:14 /dev/dri/renderD128
+level-zero-loader 1.34.0-1
+level-zero-headers 1.34.0-1
+intel-compute-runtime 26.40.40196.8-1.1
+intel-graphics-compiler 1:2.42.6-1.1
+14188202920777baca3cea178f64c5d0de6b11a3eab26793898eb4c4161bc509
+Matched ids:
+20.4.4
+{"name":"Intel(R) Arc(TM) Graphics","pci_id":"8086:64a0","uuid":"8680a064040000000002000000000000","driver_uuid":"049d0301a478ef180000000000000000","device_flags":9,"ip_version":83951620,"integrated":true,"core_clock_mhz":1950,"slices":2,"subslices_per_slice":4,"eus_per_subslice":8,"threads_per_eu":8,"eu_simd_width":16,"api":"1.18","driver_version":17014020,"native_kernel_uuid":"00000000000000000000000000000000","spirv_version":"1.5","module_flags":15,"fp16_flags":63,"fp32_flags":127,"fp64_flags":127,"max_kernel_argument_bytes":2048,"max_allocation_bytes":30641008640,"memory_heaps":[{"name":"DDR","total_bytes":30641008640,"clock_mhz":0,"bus_width_bits":64,"flags":0}],"memory_access":{"host":3,"device":3,"shared_single_device":3,"shared_system":0},"max_group_size":1024,"max_group_xyz":[1024,1024,1024],"max_group_count_xyz":[4294967295,4294967295,4294967295],"local_memory_bytes":131072,"subgroup_sizes":[16,32],"compute_queue_ordinal":0,"compute_queue_index":0,"queue_groups":[{"ordinal":0,"flags":7,"count":1,"max_fill_pattern_bytes":18446744073709551615},{"ordinal":1,"flags":2,"count":1,"max_fill_pattern_bytes":1}],"timestamp_hz":19200000,"timestamp_valid_bits":64,"kernel_timestamp_valid_bits":64}
+error: zeModuleCreate(native): ZE_RESULT_ERROR_MODULE_BUILD_FAILURE
+"/tmp/tmp.sj8E37KN6t/0x64a0.bin" loaded and created kernel; log: warning: module got recompiled from IR because provided native binary is incompatible with underlying device and/or driver [-Wrecompiled-from-ir]
+
+warning: module got recompiled from IR because provided native binary is incompatible with underlying device and/or driver [-Wrecompiled-from-ir]
+
+"/tmp/tmp.sj8E37KN6t/20.4.4.bin" loaded and created kernel; log:
+"/tmp/tmp.sj8E37KN6t/83951620.bin" loaded and created kernel; log:
+"/tmp/tmp.sj8E37KN6t/lnl-m.bin" loaded and created kernel; log:
+"/tmp/tmp.sj8E37KN6t/83951620.spv" loaded and created kernel; log:
+2026-12-09T04:37:44+01:00
+error: ocloc compile exited 223: Could not determine device target: 83951620.
+Error: Cannot get HW Info for device 83951620.
+Command was: /usr/bin/ocloc compile -file /home/sirawit/Documents/practical-matmul/build/kernel-cache/.work-qYdkEn/kernel.cl -device 83951620 -revision_id 4 -64 --format zebin -exclude_ir -output kernel -output_no_suffix -out_dir /home/sirawit/Documents/practical-matmul/build/kernel-cache/.work-qYdkEn -options "-cl-std=CL1.2"
+
+2026-12-09T04:38:01+01:00
+{"test":"vector_add","status":"pass","count":1009,"cache_key":"c2253ddb2866d671","cache_hit":false,"offline_ns":99203685,"ocloc_version":"26.40.40196","flags":"-device 83951620  -64 --format zebin -exclude_ir -output_no_suffix -options -cl-std=CL1.2","compiler_log":"Build succeeded.\u000a","module_log":"","timestamps":{"host_ns":[136084,18071,17426],"kernel_global_ns":[4270.833333333333,2916.6666666666665,3020.8333333333335],"kernel_context_ns":[4270.833333333333,3020.8333333333335,3020.8333333333335]}}
+{"test":"vector_add","status":"pass","count":1009,"cache_key":"c2253ddb2866d671","cache_hit":true,"offline_ns":0,"ocloc_version":"26.40.40196","flags":"-device 83951620  -64 --format zebin -exclude_ir -output_no_suffix -options -cl-std=CL1.2","compiler_log":"Build succeeded.\u000a","module_log":"","timestamps":{"host_ns":[87035,14675,13144],"kernel_global_ns":[4270.833333333333,2916.6666666666665,2916.6666666666665],"kernel_context_ns":[4270.833333333333,2916.6666666666665,2916.6666666666665]}}
+Test project /home/sirawit/Documents/practical-matmul/build
+    Start 1: cpu-core
+1/3 Test #1: cpu-core .........................   Passed    0.00 sec
+    Start 2: gpu-probe
+2/3 Test #2: gpu-probe ........................   Passed    0.03 sec
+    Start 3: gpu-vector-add
+3/3 Test #3: gpu-vector-add ...................   Passed    0.04 sec
+
+100% tests passed out of 3
+
+Label Time Summary:
+cpu    =   0.00 sec*proc (1 test)
+gpu    =   0.07 sec*proc (2 tests)
+
+Total Test time (real) =   0.07 sec
+error: no matching Intel GPU 8086:ffff; enumerated: Intel(R) Arc(TM) Graphics [8086:64a0]
+error: ocloc --version failed (1): false (GNU coreutils) 9.12
+Copyright (C) 2026 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.
+This is free software: you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+
+Written by Jim Meyering.
